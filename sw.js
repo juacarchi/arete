@@ -1,6 +1,6 @@
 // Service worker: permite usar Areté sin conexión.
-const CACHE = 'arete-v4';
-const ASSETS = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/icons.js', 'js/fx.js', 'js/eudaimonia.js', 'js/journal.js', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'arete-v5';
+const ASSETS = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/icons.js', 'js/fx.js', 'js/eudaimonia.js', 'js/journal.js', 'js/guides.js', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

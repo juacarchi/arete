@@ -1,6 +1,7 @@
 import { QUOTES, CHALLENGES, QUESTIONS, PRACTICES, VIRTUES, CATEGORIES, BOOKS, INTENTIONS, XP, DAILY_GOAL, ACHIEVEMENTS, NOTE_PROMPTS } from './data.js';
 import { icon, VIRTUE_ICON, CAT_ICON } from './icons.js';
 import { JOURNAL, FOLLOWUPS, EMOTIONS, allPrompts } from './journal.js';
+import { GUIDES, TYPES } from './guides.js';
 import { AREAS, AREA_IDS, ASSESSMENT, LIKERT, VALUES, KNOW, CHECKIN, CHECKIN_SCALE, AREA_INTENTIONS, DOMAINS, TRENDS } from './eudaimonia.js';
 import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
@@ -113,7 +114,8 @@ function nodeHTML(m, isNext, x) {
   const color = m.kind === 'challenge' ? NODE_COLOR[m.cat] : NODE_COLOR[m.kind];
   const ic = m.kind === 'challenge' ? CAT_ICON[m.cat] : NODE_ICON[m.kind];
   const area = m.kind === 'challenge' ? S.tagsOf(day().challenges[m.index].id)[0] : '';
-  const sub = m.kind === 'challenge' ? `${CATEGORIES[m.cat]}${area ? ` · ${SHORT[area]}` : ''}` : m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : 'Repasa tu día';
+  const g = m.kind === 'challenge' ? guideOf(day().challenges[m.index].id) : null;
+  const sub = m.kind === 'challenge' ? `${TYPES[g.type].label}${area ? ` · ${SHORT[area]}` : ''}` : m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : 'Repasa tu día';
   return `
     <div class="node-wrap" style="--x:${x}px">
       ${isNext ? '<div class="bubble">Empezar</div>' : ''}
@@ -290,30 +292,52 @@ function focusStep(d) {
     ${vals.length ? `<p class="step-hint center">Recuerda lo que valoras: <b>${vals.map(esc).join(' · ')}</b></p>` : ''}`;
 }
 
+const guideOf = id => GUIDES[id] || { type: 'action', steps: [], log: '¿Qué hiciste y qué notaste?' };
+const MODES = [['real', 'En una situación real'], ['recuerdo', 'Con un recuerdo (plan B)']];
+
 function challengeFlow(i) {
   const d = day(); const wasDone = d.challenges[i].done;
   const cur = () => byId(CHALLENGES, d.challenges[i].id);
   const color = NODE_COLOR[cur().cat];
+  const needsLog = () => guideOf(cur().id).type !== 'action';
   openFlow({
     target: d, color,
     steps: [
-      { html: () => { const ch = cur(); return `
+      { html: () => { const ch = cur(); const g = guideOf(ch.id); const T = TYPES[g.type]; const area = S.tagsOf(ch.id)[0]; return `
           <div class="challenge-hero">
             <div class="hero-ic c-${NODE_COLOR[ch.cat]}">${icon(CAT_ICON[ch.cat])}</div>
-            <div class="tags"><span class="tag">${CATEGORIES[ch.cat]}</span>${S.tagsOf(ch.id)[0] ? `<span class="tag">${SHORT[S.tagsOf(ch.id)[0]]}</span>` : ''}<span class="tag t-xp">+${XP.challenge} XP</span></div>
+            <div class="tags"><span class="tag">${CATEGORIES[ch.cat]}</span>${area ? `<span class="tag">${SHORT[area]}</span>` : ''}<span class="tag t-xp">+${XP.challenge} XP</span></div>
             <h2 class="step-title">${esc(ch.title)}</h2>
           </div>
-          <div class="how"><h4>Cómo hacerlo</h4><p>${esc(ch.how)}</p>${S.domainText(S.tagsOf(ch.id)[0]) ? `<p class="apply">${icon('target')} Pruébalo sobre todo con ${esc(S.domainText(S.tagsOf(ch.id)[0]))}, que es donde más lo notas.</p>` : ''}<p class="src">${esc(ch.src)}</p></div>
+          <div class="when-card t-${g.type}">
+            <span class="when-ic">${icon(T.icon)}</span>
+            <div><b>${T.label}</b><p>${esc(g.when || T.hint)}</p></div>
+          </div>
+          <div class="how">
+            <h4>Cómo hacerlo</h4>
+            ${g.steps.length ? `<ol class="steps">${g.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : `<p>${esc(ch.how)}</p>`}
+            ${g.example ? `<div class="example"><b>Ejemplo</b><p>${esc(g.example)}</p></div>` : ''}
+            ${S.domainText(area) ? `<p class="apply">${icon('target')} Pruébalo sobre todo con ${esc(S.domainText(area))}, que es donde más lo notas.</p>` : ''}
+            <p class="src">${esc(ch.src)}</p>
+          </div>
+          ${g.fallback ? `<div class="planb">${icon('refresh')}<div><b>¿Y si hoy no surge la ocasión?</b><p>${esc(g.fallback)}</p></div></div>` : ''}
+          ${g.practice ? `<button class="btn full practice-btn" data-action="open-practice" data-id="${g.practice}">${icon('timer')} Hacerlo con la práctica guiada</button>` : ''}
+          <div class="done-how">${icon('check')}<span><b>Para darlo por hecho</b> escribirás un breve registro: ${esc(g.log.charAt(0).toLowerCase() + g.log.slice(1))}</span></div>
           ${wasDone ? '' : `<button class="link" data-action="swap-challenge" data-i="${i}">${icon('refresh')} Cambiar por otro reto</button>`}`; },
-        cta: wasDone ? 'Ver mi registro' : '¡Lo he hecho!',
+        cta: wasDone ? 'Ver mi registro' : '¡Ya lo he hecho!',
         secondary: wasDone ? null : { label: 'Más tarde' } },
+      { html: () => { const c = d.challenges[i]; const g = guideOf(c.id); return `
+          <div class="eyebrow">Tu registro</div>
+          <h2 class="step-title">${esc(g.log)}</h2>
+          ${g.type === 'trigger' ? `<div class="seg2">${MODES.map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.mode" data-val="${k}">${l}</button>`).join('')}</div>` : ''}
+          <textarea class="tall" data-fbind="challenges.${i}.note" autofocus placeholder="${needsLog() ? 'Escríbelo con tus palabras. Basta con una o dos frases.' : 'Opcional: qué hiciste, qué notaste…'}">${esc(c.note || '')}</textarea>
+          <p class="muted small">${needsLog() ? 'Escribirlo hace que el reto no se quede solo en la cabeza.' : 'Opcional, pero te ayudará a recordar.'}</p>`; },
+        valid: () => !needsLog() || (d.challenges[i].note || '').trim().length >= 8 },
       { html: () => { const c = d.challenges[i]; return `
           <h2 class="step-title">¿Cómo te ha ido?</h2>
           <div class="options grid3">
             ${FEELS.map(f => `<button class="option center ${c.feel === f.id ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.feel" data-val="${f.id}"><span class="emoji">${f.e}</span><b>${f.l}</b></button>`).join('')}
-          </div>
-          <label class="field-label">¿Algo que quieras recordar? <span class="muted">(opcional)</span></label>
-          <textarea data-fbind="challenges.${i}.note" rows="3" placeholder="Qué aprendiste, qué sentiste…">${esc(c.note || '')}</textarea>`; },
+          </div>`; },
         valid: () => !!d.challenges[i].feel, cta: wasDone ? 'Guardar' : 'Completar' },
     ],
     onDone: () => completeMission(() => {
