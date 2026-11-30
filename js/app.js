@@ -2,7 +2,7 @@ import { QUOTES, CHALLENGES, QUESTIONS, PRACTICES, VIRTUES, CATEGORIES, BOOKS, I
 import { icon, VIRTUE_ICON, CAT_ICON } from './icons.js';
 import { JOURNAL, FOLLOWUPS, EMOTIONS, allPrompts } from './journal.js';
 import { GUIDES, TYPES } from './guides.js';
-import { CULTURE, CULT_CATS } from './culture.js';
+import { CULTURE, CULT_CATS, readingMinutes } from './culture.js';
 import { TOOLS, FEELINGS } from './tools.js';
 import { AREAS, AREA_IDS, ASSESSMENT, LIKERT, VALUES, KNOW, CHECKIN, CHECKIN_SCALE, AREA_INTENTIONS, DOMAINS, TRENDS } from './eudaimonia.js';
 import * as S from './store.js';
@@ -23,8 +23,8 @@ function setPath(obj, path, val) {
 }
 const getPath = (obj, path) => path.split('.').reduce((o, p) => o?.[p], obj);
 
-const NODE_COLOR = { morning: 'orange', estoico: 'violet', mindful: 'green', psico: 'blue', reflection: 'rose', evening: 'indigo', culture: 'teal' };
-const NODE_ICON = { morning: 'sun', reflection: 'bulb', evening: 'moon', culture: 'book' };
+const NODE_COLOR = { morning: 'orange', estoico: 'violet', mindful: 'green', psico: 'blue', reflection: 'rose', evening: 'indigo', culture: 'teal', review: 'teal' };
+const NODE_ICON = { morning: 'sun', reflection: 'bulb', evening: 'moon', culture: 'book', review: 'refresh' };
 const ARTICLE = { sabiduria: 'la', coraje: 'el', justicia: 'la', templanza: 'la' };
 const MOODS = [{ e: '😞', l: 'Muy mal' }, { e: '😕', l: 'Regular' }, { e: '😐', l: 'Normal' }, { e: '🙂', l: 'Bien' }, { e: '😄', l: 'Genial' }];
 const SHORT = { serenidad: 'Serenidad', disciplina: 'Disciplina', coraje: 'Coraje', juicio: 'Perspectiva', conexion: 'Conexión', proposito: 'Propósito', presencia: 'Presencia', autocompasion: 'Autocompasión' };
@@ -118,7 +118,7 @@ function nodeHTML(m, isNext, x) {
   const ic = m.kind === 'challenge' ? CAT_ICON[m.cat] : NODE_ICON[m.kind];
   const area = m.kind === 'challenge' ? S.tagsOf(day().challenges[m.index].id)[0] : '';
   const g = m.kind === 'challenge' ? guideOf(day().challenges[m.index].id) : null;
-  const sub = m.kind === 'challenge' ? `${TYPES[g.type].label}${area ? ` · ${SHORT[area]}` : ''}` : m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : m.kind === 'culture' ? `${CULT_CATS[cultById(day().cultureId)?.cat]?.name || 'Cultura'} · 3 min` : 'Repasa tu día';
+  const sub = m.kind === 'challenge' ? `${TYPES[g.type].label}${area ? ` · ${SHORT[area]}` : ''}` : m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : m.kind === 'culture' ? `${CULT_CATS[cultById(day().cultureId)?.cat]?.name || 'Cultura'} · ${readingMinutes(cultById(day().cultureId) || CULTURE[0])} min` : m.kind === 'review' ? `${day().reviewIds.length} ${day().reviewIds.length === 1 ? 'ficha' : 'fichas'} · 1 min` : 'Repasa tu día';
   return `
     <div class="node-wrap" style="--x:${x}px">
       ${isNext ? '<div class="bubble">Empezar</div>' : ''}
@@ -235,6 +235,7 @@ function openMission(id) {
   else if (id === 'reflection') reflectionFlow();
   else if (id === 'evening') eveningFlow();
   else if (id === 'culture') cultureFlow(day().cultureId);
+  else if (id === 'review') reviewFlow(day().reviewIds, true);
   else challengeFlow(+id.slice(2));
 }
 
@@ -606,29 +607,55 @@ function entryHTML(k) {
     </article>`;
 }
 
-/* ═════════════ APRENDER · Cultura ═════════════ */
+/* ═════════════ APRENDER · Cultura con memoria ═════════════ */
 const cultById = id => CULTURE.find(c => c.id === id);
 const readCount = () => Object.keys(state.read || {}).length;
+const BOX_LABEL = ['Nueva', 'Frágil', 'En marcha', 'Asentada', 'Sólida', 'Dominada'];
 
 function renderAprender() {
   const d = day(); const p = cultById(d.cultureId) || CULTURE[0]; const C = CULT_CATS[p.cat];
-  const n = readCount();
+  const n = readCount(); const due = S.dueCards();
+  const cards = Object.entries(state.cards || {});
+  const strong = cards.filter(([, c]) => c.box >= 3).length;
   view.innerHTML = `
-    <section class="page-head"><h1>Aprender</h1><p class="muted">Cultura y sabiduría, una píldora cada día. Conversar es más fácil cuando sabes cosas que te apasionan.</p></section>
+    <section class="page-head"><h1>Aprender</h1><p class="muted">Cultura y sabiduría que se quedan contigo. Una píldora al día y repasos justo antes de olvidar.</p></section>
+
+    ${due.length ? `
+    <button class="review-card" data-action="review">
+      <span class="rv-ic">${icon('refresh')}</span>
+      <div><b>${due.length} ${due.length === 1 ? 'ficha' : 'fichas'} por repasar</b><small>Un minuto. Así lo que lees no se te olvida.</small></div>${icon('chev', 'chev')}
+    </button>` : ''}
 
     <button class="pill-today c-${C.color}" data-action="open-culture" data-id="${p.id}">
       <span class="pt-top"><span class="pt-cat">${icon(C.icon)} ${C.name}</span><span>${d.cultureDone ? '✓ Leída hoy' : `+${XP.culture} XP`}</span></span>
       <small>Píldora de hoy</small>
       <b>${esc(p.title)}</b>
-      <span class="pt-cta">${d.cultureDone ? 'Releer' : 'Leer · 3 min'} ${icon('chev')}</span>
+      <span class="pt-hook">${esc(p.hook)}</span>
+      <span class="pt-cta">${d.cultureDone ? 'Releer' : `Leer · ${readingMinutes(p)} min`} ${icon('chev')}</span>
     </button>
 
-    <section class="card">
-      <div class="row between"><b>Tu cultura</b><span class="muted small">${n}/${CULTURE.length} píldoras</span></div>
-      <div class="bar thick"><i class="c-teal" style="width:${100 * n / CULTURE.length}%"></i></div>
-      ${n >= 3 ? `<button class="btn full" style="margin-top:14px" data-action="review">${icon('bolt')} Pon a prueba tu memoria · 3 preguntas</button>`
-        : '<p class="muted small" style="margin-top:10px">Cuando leas 3 píldoras podrás repasar con preguntas.</p>'}
+    <section class="card memory-card">
+      <div class="row between"><b>Tu memoria</b><span class="muted small">${n}/${CULTURE.length} píldoras leídas</span></div>
+      <div class="mem-stats">
+        <div><b>${cards.length}</b><small>fichas</small></div>
+        <div><b>${strong}</b><small>asentadas</small></div>
+        <div><b>${due.length}</b><small>para hoy</small></div>
+      </div>
+      <details class="why-works"><summary>${icon('bulb')} ¿Por qué funciona?</summary>
+        <p>Olvidamos la mayor parte de lo que leemos en pocos días si no volvemos a ello. Tres técnicas lo cambian: <b>explicarlo con tus palabras</b> (técnica Feynman), <b>responder preguntas en lugar de releer</b> (práctica de recuperación) y <b>repasar a intervalos crecientes</b>: 1, 3, 7, 16 y 35 días. Cada vez que aciertas, la ficha se asienta y el siguiente repaso se aleja.</p>
+      </details>
     </section>
+
+    ${cards.length ? `
+    <h3 class="sec">Mis fichas</h3>
+    <div class="fichas">
+      ${cards.sort((a, b) => (state.read[b[0]] || 0) - (state.read[a[0]] || 0)).map(([id, c]) => { const q = cultById(id); if (!q) return ''; const CC = CULT_CATS[q.cat]; return `
+        <button class="ficha" data-action="open-card" data-id="${id}">
+          <span class="fi-ic c-${CC.color}">${icon(CC.icon)}</span>
+          <span class="fi-txt"><b>${esc(q.title)}</b><small>${BOX_LABEL[c.box]} · ${c.due <= todayKey() ? 'repasar hoy' : `próximo repaso ${fmtShort(fromKey(c.due))}`}</small></span>
+          <span class="fi-dots">${[0, 1, 2, 3, 4].map(i => `<i class="${i < c.box ? 'on' : ''}"></i>`).join('')}</span>
+        </button>`; }).join('')}
+    </div>` : ''}
 
     <h3 class="sec">Explora por temas</h3>
     <div class="cult-grid">
@@ -644,17 +671,17 @@ function renderAprender() {
     </div>`;
 }
 
-function quizHTML(p, key) {
-  const ans = flow.qa[key];
+function quizHTML(p, key, qi, label = 'Pregunta de repaso') {
+  const Q = p.quiz[qi]; const ans = flow.qa[key];
   return `
-    <div class="eyebrow">Pregunta de repaso</div>
-    <h2 class="step-title">${esc(p.quiz.q)}</h2>
+    <div class="eyebrow">${label}</div>
+    <h2 class="step-title">${esc(Q.q)}</h2>
     <div class="options">
-      ${p.quiz.opts.map((o, i) => { const st = ans == null ? '' : i === p.quiz.a ? 'right' : i === ans ? 'wrong' : 'dim'; return `
-        <button class="option simple quiz-opt ${st}" data-action="quiz" data-key="${key}" data-i="${i}" data-a="${p.quiz.a}"><span class="opt-txt"><b>${esc(o)}</b></span></button>`; }).join('')}
+      ${Q.opts.map((o, i) => { const st = ans == null ? '' : i === Q.a ? 'right' : i === ans ? 'wrong' : 'dim'; return `
+        <button class="option simple quiz-opt ${st}" data-action="quiz" data-key="${key}" data-i="${i}" data-a="${Q.a}"><span class="opt-txt"><b>${esc(o)}</b></span></button>`; }).join('')}
     </div>
     <div class="quiz-why ${ans == null ? '' : 'open'}" id="why-${key}">
-      <b>${ans === p.quiz.a ? '¡Correcto!' : 'Casi.'}</b> ${esc(p.quiz.why)}
+      <b>${ans === Q.a ? '¡Correcto!' : 'Casi.'}</b> ${esc(Q.why)}
     </div>`;
 }
 
@@ -662,24 +689,38 @@ function cultureFlow(id) {
   const p = cultById(id); if (!p) return;
   const d = day(); const isDaily = id === d.cultureId; const firstRead = !state.read?.[id];
   const C = CULT_CATS[p.cat];
+  const sum = { text: state.summaries?.[id] || '' };
   openFlow({
-    target: d, color: C.color, qa: {},
+    target: sum, color: C.color, qa: {},
     steps: [
       { html: () => `
           <article class="reading">
-            <span class="theme-pill c-${C.color}">${icon(C.icon)} ${C.name}</span>
+            <span class="theme-pill c-${C.color}">${icon(C.icon)} ${C.name} · ${readingMinutes(p)} min</span>
             <h1 class="r-title">${esc(p.title)}</h1>
-            ${p.body.map(par => `<p>${esc(par)}</p>`).join('')}
-          </article>`, cta: 'Siguiente' },
-      { html: () => quizHTML(p, 'q'), valid: () => flow.qa.q != null },
+            <p class="r-hook">${esc(p.hook)}</p>
+            ${p.sections.map(s => `<h3 class="r-h">${esc(s.h)}</h3>${s.p.map(par => `<p>${esc(par)}</p>`).join('')}`).join('')}
+            <p class="r-end">${icon('bulb')} Ahora, sin volver a mirar, cuéntalo con tus palabras. Es lo que hace que se quede.</p>
+          </article>`, cta: 'Ya lo he leído' },
+      { html: () => `
+          <div class="eyebrow">Técnica Feynman</div>
+          <h2 class="step-title">Explícalo con tus palabras</h2>
+          <p class="step-sub">Sin mirar el texto, cuéntalo en dos o tres frases como si se lo explicaras a un amigo. No importa que no sea perfecto: el esfuerzo de recordar es lo que fija la memoria.</p>
+          <textarea class="tall" data-fbind="text" autofocus placeholder="Lo más importante es que…">${esc(sum.text)}</textarea>
+          <p class="muted small" id="charcount">${(sum.text || '').trim().length >= 25 ? '✓ Perfecto' : 'Unas pocas frases bastan'}</p>`,
+        valid: () => (sum.text || '').trim().length >= 25 },
+      ...p.quiz.map((_, qi) => ({ html: () => quizHTML(p, `q${qi}`, qi, `Pregunta ${qi + 1} de ${p.quiz.length}`), valid: () => flow.qa[`q${qi}`] != null })),
       { html: () => `
           <div class="talk">
+            <div class="keys-card"><b>${icon('check')} Ideas clave</b><ol>${p.keys.map(k => `<li>${esc(k)}</li>`).join('')}</ol></div>
+            <div class="life-card">${icon('heart')}<div><b>Para tu vida</b><p>${esc(p.life)}</p></div></div>
             <div class="talk-card">${icon('spark')}<div><b>Para conversar</b><p>${esc(p.talk)}</p></div></div>
             <div class="more-card">${icon('book')}<div><b>Si quieres saber más</b><p>${esc(p.more)}</p></div></div>
+            <p class="muted small center">${icon('refresh')} Te la volveré a preguntar mañana, y luego cada vez más espaciado.</p>
           </div>`, cta: isDaily && !d.cultureDone ? 'Completar' : 'Terminar' },
     ],
     onDone: () => {
-      const markRead = () => { state.read = state.read || {}; if (!state.read[id]) state.read[id] = Date.now(); };
+      state.summaries = state.summaries || {}; state.summaries[id] = (sum.text || '').trim();
+      const markRead = () => { state.read = state.read || {}; if (!state.read[id]) state.read[id] = Date.now(); S.addCard(id); };
       if (isDaily && !d.cultureDone) {
         completeMission(() => { markRead(); d.cultureDone = true; }, { wasDone: false, title: '¡Un poco más sabio!', icon: C.icon, color: C.color });
       } else {
@@ -692,24 +733,52 @@ function cultureFlow(id) {
   });
 }
 
-function reviewFlow() {
-  const read = CULTURE.filter(c => state.read?.[c.id]);
-  const picks = read.sort(() => Math.random() - 0.5).slice(0, 3);
+// Repaso espaciado: una pregunta por ficha, y tras responder ves tu propio resumen
+function reviewFlow(ids, daily = false) {
+  const list = ids.map(cultById).filter(Boolean);
+  if (!list.length) { toast('No tienes fichas para repasar hoy'); return; }
+  const qIdx = list.map(p => (state.cards?.[p.id]?.reps || 0) % p.quiz.length);
+  const d = day();
   openFlow({
     target: state, color: 'teal', qa: {},
     steps: [
-      ...picks.map((p, i) => ({ html: () => quizHTML(p, `r${i}`), valid: () => flow.qa[`r${i}`] != null })),
+      ...list.map((p, i) => ({
+        html: () => `
+          <span class="theme-pill c-${CULT_CATS[p.cat].color}">${icon(CULT_CATS[p.cat].icon)} ${esc(p.title)}</span>
+          ${quizHTML(p, `r${i}`, qIdx[i], `Repaso ${i + 1} de ${list.length}`)}
+          <div class="recall ${flow.qa[`r${i}`] == null ? '' : 'open'}" id="recall-r${i}">
+            ${state.summaries?.[p.id] ? `<small>Lo que escribiste:</small><p>«${esc(state.summaries[p.id])}»</p>` : `<small>Idea clave:</small><p>${esc(p.keys[0])}</p>`}
+          </div>`,
+        valid: () => flow.qa[`r${i}`] != null })),
       { html: () => {
-          const ok = picks.filter((p, i) => flow.qa[`r${i}`] === p.quiz.a).length;
-          return `<div class="celebrate small"><div class="burst c-teal">${icon(ok === picks.length ? 'trophy' : 'bulb')}</div>
-            <h2>${ok} de ${picks.length} correctas</h2><p class="muted">${ok === picks.length ? '¡Memoria de elefante!' : 'Repasar es la mejor forma de que se quede.'} +${ok * XP.review} XP</p></div>`; },
-        cta: 'Terminar' },
+          const ok = list.filter((p, i) => flow.qa[`r${i}`] === p.quiz[qIdx[i]].a).length;
+          return `<div class="celebrate small"><div class="burst c-teal">${icon(ok === list.length ? 'trophy' : 'brain')}</div>
+            <h2>${ok} de ${list.length}</h2>
+            <p class="muted">${ok === list.length ? 'Todo asentado. Estas fichas no volverán hasta dentro de unos días.' : 'Las que has fallado volverán mañana. Fallar también es parte de aprender: refuerza la memoria.'}</p></div>`; },
+        cta: daily && !d.reviewDone ? 'Completar' : 'Terminar' },
     ],
     onDone: () => {
-      const ok = picks.filter((p, i) => flow.qa[`r${i}`] === p.quiz.a).length;
-      state.bonusXP = (state.bonusXP || 0) + ok * XP.review; save(true); closeFlow();
+      list.forEach((p, i) => S.reviewAnswer(p.id, flow.qa[`r${i}`] === p.quiz[qIdx[i]].a));
+      if (daily && !d.reviewDone) completeMission(() => { d.reviewDone = true; }, { wasDone: false, title: '¡Memoria entrenada!', icon: 'brain', color: 'teal' });
+      else {
+        const ok = list.filter((p, i) => flow.qa[`r${i}`] === p.quiz[qIdx[i]].a).length;
+        state.bonusXP = (state.bonusXP || 0) + ok * XP.review; save(true); closeFlow();
+        toast(`Repaso hecho · +${ok * XP.review} XP`);
+      }
     },
   });
+}
+
+function openCard(id) {
+  const p = cultById(id); const c = state.cards?.[id]; if (!p) return; const C = CULT_CATS[p.cat];
+  openModal(`
+    <span class="theme-pill c-${C.color}">${icon(C.icon)} ${C.name}</span>
+    <h2 style="margin-top:10px">${esc(p.title)}</h2>
+    ${c ? `<p class="muted small">${BOX_LABEL[c.box]} · repasada ${c.reps} ${c.reps === 1 ? 'vez' : 'veces'}</p>` : ''}
+    ${state.summaries?.[id] ? `<div class="recall open"><small>Tu resumen:</small><p>«${esc(state.summaries[id])}»</p></div>` : ''}
+    <div class="keys-card" style="margin-top:14px"><b>${icon('check')} Ideas clave</b><ol>${p.keys.map(k => `<li>${esc(k)}</li>`).join('')}</ol></div>
+    <div class="talk-card" style="margin-top:12px">${icon('spark')}<div><b>Para conversar</b><p>${esc(p.talk)}</p></div></div>
+    <div class="sheet-actions"><button class="btn3d" data-action="open-culture" data-id="${id}">${icon('book')} Releer la píldora</button></div>`);
 }
 
 function openCultCat(cat) {
@@ -720,7 +789,7 @@ function openCultCat(cat) {
     <div class="options" style="margin-top:14px">
       ${CULTURE.filter(x => x.cat === cat).map(p => `
         <button class="option simple ${state.read?.[p.id] ? 'is-done' : ''}" data-action="open-culture" data-id="${p.id}">
-          <span class="opt-txt"><b>${esc(p.title)}</b><small>${state.read?.[p.id] ? '✓ Leída' : p.id === d.cultureId ? 'Píldora de hoy' : 'Nueva'}</small></span>${icon('chev', 'chev')}
+          <span class="opt-txt"><b>${esc(p.title)}</b><small>${state.read?.[p.id] ? '✓ Leída' : p.id === d.cultureId ? 'Píldora de hoy' : esc(p.hook)}</small></span>${icon('chev', 'chev')}
         </button>`).join('')}
     </div>`);
 }
@@ -1116,6 +1185,7 @@ document.addEventListener('input', e => {
   if (t.dataset.fbind && flow) {
     setPath(flow.target, t.dataset.fbind, t.value); save(); refreshCTA();
     if (t.dataset.fbind === 'answer') { const c = $('#charcount'); if (c) c.textContent = charHint(t.value); }
+    if (t.dataset.fbind === 'text') { const c = $('#charcount'); if (c) c.textContent = t.value.trim().length >= 25 ? '✓ Perfecto' : 'Unas pocas frases bastan'; }
     if (t.dataset.fbind === 'intention') $$('[data-action="intent"]').forEach(b => b.classList.remove('on'));
   } else if (t.dataset.tans != null && flow) {
     flow.target.answers[+t.dataset.tans] = t.value; refreshCTA();
@@ -1265,13 +1335,15 @@ document.addEventListener('click', e => {
     case 'pfilter': pfilter = a.dataset.f; renderHerramientas(); break;
     case 'open-culture': $('#modal').hidden = true; cultureFlow(a.dataset.id); break;
     case 'cult-cat': openCultCat(a.dataset.id); break;
-    case 'review': reviewFlow(); break;
+    case 'review': reviewFlow(S.dueCards().slice(0, 6)); break;
+    case 'open-card': openCard(a.dataset.id); break;
     case 'quiz': {
       const key = a.dataset.key; if (flow.qa[key] != null) break;
       const i = +a.dataset.i, right = +a.dataset.a; flow.qa[key] = i;
       $$(`[data-action="quiz"][data-key="${key}"]`).forEach(b => b.classList.add(+b.dataset.i === right ? 'right' : +b.dataset.i === i ? 'wrong' : 'dim'));
       const w = $(`#why-${key}`); w.innerHTML = `<b>${i === right ? '¡Correcto!' : 'Casi.'}</b> ${w.innerHTML.trim().replace(/^<b>.*?<\/b>\s*/, '')}`; w.classList.add('open');
       i === right ? (sfx.success(), haptic(15)) : (sfx.tap(), haptic([30, 40, 30]));
+      $(`#recall-${key}`)?.classList.add('open');
       refreshCTA(); break;
     }
     case 'feeling': feeling = feeling === a.dataset.id ? '' : a.dataset.id; sfx.tap(); renderHerramientas(); break;

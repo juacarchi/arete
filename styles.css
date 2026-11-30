@@ -800,3 +800,50 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 .before-after .ic { color: var(--muted); }
 .tool-pill { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
 .tool-pill .ic { width: 13px; height: 13px; }
+
+/* ═════════════ Lectura profunda y memoria ═════════════ */
+.pt-hook { font-size: 14.5px; font-weight: 700; opacity: .92; margin-top: 2px; }
+.review-card { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; padding: 16px; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--teal); box-shadow: 0 4px 0 var(--teal-dark); margin-bottom: 16px; }
+.review-card:active { transform: translateY(4px); box-shadow: none; }
+.rv-ic { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--teal); color: #fff; flex: none; animation: pulse 2s ease-in-out infinite; }
+.review-card b { display: block; font-weight: 900; font-size: 16.5px; }
+.review-card small { color: var(--muted); font-weight: 700; }
+.review-card .chev { margin-left: auto; color: var(--muted); }
+.mem-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.mem-stats div { text-align: center; padding: 10px 4px; border-radius: 14px; background: var(--surface-2); }
+.mem-stats b { display: block; font-size: 24px; font-weight: 900; color: var(--teal-dark); }
+.mem-stats small { font-size: 12px; font-weight: 800; color: var(--muted); }
+.why-works { margin-top: 12px; }
+.why-works summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 800; color: var(--teal-dark); list-style: none; }
+.why-works summary::-webkit-details-marker { display: none; }
+.why-works summary .ic { width: 18px; height: 18px; }
+.why-works p { margin-top: 8px; font-size: 14.5px; color: var(--muted); }
+.why-works p b { color: var(--text); }
+.fichas { display: grid; gap: 8px; }
+.ficha { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border-radius: 14px; background: var(--surface); border: 2px solid var(--line); }
+.fi-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
+.fi-ic .ic { width: 20px; height: 20px; }
+.fi-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.fi-txt b { font-weight: 800; font-size: 14.5px; }
+.fi-txt small { color: var(--muted); font-size: 12px; font-weight: 700; }
+.fi-dots { display: flex; gap: 3px; }
+.fi-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
+.fi-dots i.on { background: var(--teal); }
+
+.r-hook { font-family: var(--serif) !important; font-style: italic !important; font-size: 19px !important; color: var(--muted) !important; margin-bottom: 8px !important; }
+.r-h { font-size: 19px; margin: 22px 0 8px; color: var(--c); }
+.r-end { display: flex; gap: 10px; align-items: flex-start; font-family: var(--font) !important; font-size: 15px !important; font-weight: 800 !important; color: var(--c) !important; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--c) 10%, var(--surface)); margin-top: 22px; }
+.r-end .ic { flex: none; }
+.keys-card { padding: 16px; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--green); }
+.keys-card b { display: flex; align-items: center; gap: 6px; font-weight: 900; color: var(--green-dark); }
+.keys-card b .ic { width: 20px; height: 20px; }
+.keys-card ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.keys-card li { font-weight: 700; }
+.life-card { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: var(--radius); background: color-mix(in srgb, var(--rose) 8%, var(--surface)); border: 2px solid color-mix(in srgb, var(--rose) 30%, transparent); }
+.life-card .ic { width: 24px; height: 24px; color: var(--rose); flex: none; }
+.life-card b { font-weight: 900; }
+.life-card p { font-family: var(--serif); font-style: italic; font-weight: 500; font-size: 17px; margin-top: 2px; }
+.recall { display: none; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+.recall.open { display: block; animation: rise .35s ease-out; }
+.recall small { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.recall p { font-family: var(--serif); font-style: italic; font-weight: 500; margin-top: 4px; }

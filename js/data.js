@@ -401,7 +401,7 @@ export const INTENTIONS = {
   templanza: ['Mantener la calma pase lo que pase', 'Usar el móvil con intención', 'Cuidar cómo como y cómo descanso'],
 };
 
-export const XP = { morning: 15, challenge: 20, reflection: 15, evening: 25, practice: 10, note: 5, deep: 10, culture: 15, read: 10, review: 3, perfect: 20 };
+export const XP = { morning: 15, challenge: 20, reflection: 15, evening: 25, practice: 10, note: 5, deep: 10, culture: 15, read: 10, review: 3, memory: 10, perfect: 20 };
 export const DAILY_GOAL = 50;
 
 export const LEVELS = ['Aprendiz', 'Discípulo', 'Prokopton', 'Practicante', 'Estudioso', 'Guardián', 'Filósofo', 'Mentor', 'Maestro', 'Sabio'];
@@ -409,6 +409,7 @@ export const LEVELS = ['Aprendiz', 'Discípulo', 'Prokopton', 'Practicante', 'Es
 export const ACHIEVEMENTS = [
   { id: 'known',     icon: 'compass', title: 'Conócete a ti mismo', desc: 'Completa el test inicial.' },
   { id: 'known10',   icon: 'map',     title: 'Explorador interior', desc: 'Responde 10 preguntas para conocerte.' },
+  { id: 'memory10',  icon: 'brain',   title: 'Memoria de elefante', desc: 'Lleva 10 píldoras a la caja 3 de repaso.' },
   { id: 'read10',    icon: 'book',    title: 'Erudito',          desc: 'Lee 10 píldoras de cultura.' },
   { id: 'read30',    icon: 'column',  title: 'Mente renacentista', desc: 'Lee 30 píldoras de cultura.' },
   { id: 'tools5',    icon: 'shield',  title: 'Resiliente',       desc: 'Usa 5 herramientas en momentos difíciles.' },

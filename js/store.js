@@ -2,7 +2,7 @@
 import { QUOTES, CHALLENGES, QUESTIONS, CATEGORIES, VIRTUES, XP, LEVELS, ACHIEVEMENTS } from './data.js';
 import { AREAS, AREA_IDS, ASSESSMENT, KNOW, TAGS, AREA_INTENTIONS } from './eudaimonia.js';
 import { GUIDES } from './guides.js';
-import { CULTURE } from './culture.js';
+import { CULTURE, INTERVALS } from './culture.js';
 
 const KEY = 'arete-v2';
 export const state = load();
@@ -11,7 +11,7 @@ function blankProfile() {
   return { assessed: false, scores: Object.fromEntries(AREA_IDS.map(a => [a, 50])), values: [], dream: '', history: [], known: [], lastAssessed: 0, trends: {}, domains: {}, notes: [] };
 }
 function blank() {
-  return { name: '', onboarded: false, days: {}, notes: [], achievements: {}, sound: true, createdAt: Date.now(), profile: blankProfile(), read: {}, bonusXP: 0 };
+  return { name: '', onboarded: false, days: {}, notes: [], achievements: {}, sound: true, createdAt: Date.now(), profile: blankProfile(), read: {}, bonusXP: 0, cards: {}, summaries: {} };
 }
 function load() {
   try {
@@ -202,6 +202,7 @@ function generate(k) {
   d.intention = ints[Math.floor(rand() * ints.length)];
   d.knowId = nextKnow().id;
   d.cultureId = nextCulture(k);
+  d.reviewIds = dueCards(k).slice(0, 4);
   return d;
 }
 
@@ -214,7 +215,11 @@ export function nextCulture(k = todayKey()) {
 
 export function day(k = todayKey()) {
   const cur = state.days[k];
-  if (cur && cur.focus) { if (!cur.cultureId) { cur.cultureId = nextCulture(k); save(); } return cur; }
+  if (cur && cur.focus) {
+    if (!cur.cultureId) { cur.cultureId = nextCulture(k); save(); }
+    if (!cur.reviewIds) { cur.reviewIds = dueCards(k).slice(0, 4); save(); }
+    return cur;
+  }
   // Día antiguo sin personalizar: si no has empezado, lo rehacemos
   if (cur && (doneCount(cur) > 0 || (cur.practices || []).length)) {
     cur.focus = rankedAreas()[0]; cur.knowId = cur.knowId || ''; cur.knowAnswer = cur.knowAnswer ?? -1;
@@ -238,6 +243,7 @@ export function missions(d) {
       const ch = byId(CHALLENGES, c.id);
       return { id: `ch${i}`, kind: 'challenge', index: i, cat: ch.cat, title: ch.title, done: c.done, xp: XP.challenge };
     }),
+    ...(d.reviewIds?.length ? [{ id: 'review', kind: 'review', title: 'Repaso de memoria', done: !!d.reviewDone, xp: XP.memory }] : []),
     { id: 'culture', kind: 'culture', title: 'Píldora de cultura', done: !!d.cultureDone, xp: XP.culture },
     { id: 'reflection', kind: 'reflection', title: 'Pregunta del día', done: d.reflectionDone, xp: XP.reflection },
     { id: 'evening', kind: 'evening', title: 'Examen de la noche', done: d.eveningDone, xp: XP.evening },
@@ -308,6 +314,7 @@ const RULES = {
   known: () => state.profile.assessed,
   known10: () => state.profile.known.length >= 10,
   read10: () => Object.keys(state.read || {}).length >= 10,
+  memory10: () => Object.values(state.cards || {}).filter(c => c.box >= 3).length >= 10,
   read30: () => Object.keys(state.read || {}).length >= 30,
   tools5: () => state.notes.filter(n => n.kind === 'tool').length >= 5,
   first: (s) => s.active > 0,
@@ -332,3 +339,33 @@ export function checkAchievements() {
   if (fresh.length) save(true);
   return fresh;
 }
+
+
+/* ═════════════ Memoria: repaso espaciado ═════════════ */
+// Cada píldora leída es una «ficha» que vuelve a repasarse a los 1, 3, 7, 16, 35 y 90 días.
+// Si aciertas, sube de caja y el próximo repaso se aleja; si fallas, vuelve a empezar.
+const addDays = (k, n) => { const d = fromKey(k); d.setDate(d.getDate() + n); return keyOf(d); };
+export function addCard(id) {
+  state.cards = state.cards || {};
+  if (!state.cards[id]) state.cards[id] = { box: 0, due: addDays(todayKey(), INTERVALS[0]), reps: 0, lapses: 0 };
+  save();
+}
+export function dueCards(k = todayKey()) {
+  return Object.entries(state.cards || {}).filter(([, c]) => c.due <= k).sort((a, b) => a[1].box - b[1].box || (a[1].due < b[1].due ? -1 : 1)).map(([id]) => id);
+}
+export function reviewAnswer(id, correct) {
+  const c = state.cards?.[id]; if (!c) return;
+  c.reps++;
+  if (correct) c.box = Math.min(c.box + 1, INTERVALS.length - 1); else { c.box = 0; c.lapses++; }
+  c.due = addDays(todayKey(), correct ? INTERVALS[c.box] : 1);
+  save();
+}
+// Las píldoras leídas antes de existir el repaso se convierten en fichas pendientes
+(function migrateCards() {
+  state.cards = state.cards || {}; state.summaries = state.summaries || {};
+  let changed = false;
+  for (const id of Object.keys(state.read || {})) {
+    if (!state.cards[id]) { state.cards[id] = { box: 0, due: todayKey(), reps: 0, lapses: 0 }; changed = true; }
+  }
+  if (changed) save(true);
+})();
