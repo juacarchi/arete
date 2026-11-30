@@ -847,3 +847,32 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 .recall.open { display: block; animation: rise .35s ease-out; }
 .recall small { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .recall p { font-family: var(--serif); font-style: italic; font-weight: 500; margin-top: 4px; }
+
+/* ═════════════ Biblioteca personal ═════════════ */
+.lib-link { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; margin-top: 22px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--line); box-shadow: 0 3px 0 var(--line); }
+.lib-link > .ic:first-child { color: var(--brand); width: 28px; height: 28px; }
+.lib-link b { display: block; font-weight: 900; }
+.lib-link small { color: var(--muted); font-weight: 700; font-size: 13px; }
+.lib-link .chev { margin-left: auto; color: var(--muted); }
+.lib-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+.lib-stats div { text-align: center; padding: 10px 4px; border-radius: 14px; background: var(--surface); border: 2px solid var(--line); }
+.lib-stats b { display: block; font-size: 24px; font-weight: 900; color: var(--brand); }
+.lib-stats small { font-size: 12px; font-weight: 800; color: var(--muted); }
+.lib-book { text-align: left; width: 100%; align-items: flex-start; }
+.lib-book > div { flex: 1; min-width: 0; }
+.by-pill { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+.by-pill .ic { width: 13px; height: 13px; }
+.stars { display: block; margin-top: 4px; color: var(--gold-dark); letter-spacing: 2px; }
+.st-pill { flex: none; align-self: center; font-size: 11.5px; font-weight: 900; padding: 3px 9px; border-radius: 999px; }
+.st-toread { background: var(--surface-2); color: var(--muted); }
+.st-reading { background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange-dark); }
+.st-read { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green-dark); }
+.lib-seg button.on { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+.rate { display: flex; gap: 6px; }
+.rate button { font-size: 32px; line-height: 1; color: var(--line-strong); }
+.rate button.on { color: var(--gold); }
+.flag-link { display: block; margin: 6px auto 0; color: var(--muted); }
+.flags-box { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; padding: 14px; border-radius: var(--radius); background: var(--surface-2); }
+.flags-box .ic { color: var(--gold-dark); flex: none; }
+.flags-box b { font-weight: 900; }
+.flags-box p { font-size: 14px; color: var(--muted); margin-top: 2px; }

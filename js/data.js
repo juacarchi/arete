@@ -410,6 +410,7 @@ export const ACHIEVEMENTS = [
   { id: 'known',     icon: 'compass', title: 'Conócete a ti mismo', desc: 'Completa el test inicial.' },
   { id: 'known10',   icon: 'map',     title: 'Explorador interior', desc: 'Responde 10 preguntas para conocerte.' },
   { id: 'memory10',  icon: 'brain',   title: 'Memoria de elefante', desc: 'Lleva 10 píldoras a la caja 3 de repaso.' },
+  { id: 'books5',    icon: 'book',    title: 'Lector',           desc: 'Marca 5 libros como leídos en tu biblioteca.' },
   { id: 'read10',    icon: 'book',    title: 'Erudito',          desc: 'Lee 10 píldoras de cultura.' },
   { id: 'read30',    icon: 'column',  title: 'Mente renacentista', desc: 'Lee 30 píldoras de cultura.' },
   { id: 'tools5',    icon: 'shield',  title: 'Resiliente',       desc: 'Usa 5 herramientas en momentos difíciles.' },

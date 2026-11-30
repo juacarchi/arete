@@ -613,12 +613,22 @@ const readCount = () => Object.keys(state.read || {}).length;
 const BOX_LABEL = ['Nueva', 'Frágil', 'En marcha', 'Asentada', 'Sólida', 'Dominada'];
 
 function renderAprender() {
+  view.innerHTML = `
+    <section class="page-head"><h1>Aprender</h1><p class="muted">Cultura y sabiduría que se quedan contigo. Una píldora al día y repasos justo antes de olvidar.</p></section>
+    <div class="seg">
+      <button class="${aprTab === 'pildoras' ? 'on' : ''}" data-action="apr-tab" data-t="pildoras">Píldoras</button>
+      <button class="${aprTab === 'biblioteca' ? 'on' : ''}" data-action="apr-tab" data-t="biblioteca">Mi biblioteca</button>
+    </div>
+    <div id="apr"></div>`;
+  aprTab === 'pildoras' ? renderPildoras() : renderLibrary();
+}
+
+function renderPildoras() {
   const d = day(); const p = cultById(d.cultureId) || CULTURE[0]; const C = CULT_CATS[p.cat];
   const n = readCount(); const due = S.dueCards();
   const cards = Object.entries(state.cards || {});
   const strong = cards.filter(([, c]) => c.box >= 3).length;
-  view.innerHTML = `
-    <section class="page-head"><h1>Aprender</h1><p class="muted">Cultura y sabiduría que se quedan contigo. Una píldora al día y repasos justo antes de olvidar.</p></section>
+  $('#apr').innerHTML = `
 
     ${due.length ? `
     <button class="review-card" data-action="review">
@@ -665,10 +675,93 @@ function renderAprender() {
         </button>`; }).join('')}
     </div>
 
-    <h3 class="sec">Biblioteca recomendada</h3>
+    ${Object.keys(state.flags || {}).length ? `<div class="flags-box">${icon('bulb')}<div><b>Marcadas para revisar</b><p>${Object.keys(state.flags).map(id => esc(cultById(id)?.title || id)).join(' · ')}</p></div></div>` : ''}
+    <button class="lib-link" data-action="apr-tab" data-t="biblioteca">${icon('book')}<span><b>Mi biblioteca</b><small>Libros por leer, leídos y los que te recomiendan</small></span>${icon('chev', 'chev')}</button>`;
+}
+/* ── Biblioteca personal ── */
+let aprTab = 'pildoras', libFilter = 'toread';
+const LIB_STATUS = { toread: 'Por leer', reading: 'Leyendo', read: 'Leído' };
+const bookKey = b => 'b:' + b.title;
+function libraryItems() {
+  const st = state.bookStatus || {};
+  const builtin = BOOKS.map(b => ({ id: bookKey(b), title: b.title, author: b.author, why: b.why, by: '', builtin: true, cat: b.cat, status: '', ...(st[bookKey(b)] || {}) }));
+  return [...(state.library || []), ...builtin];
+}
+const bookById = id => libraryItems().find(b => b.id === id);
+function setBook(id, patch) {
+  const own = (state.library || []).find(b => b.id === id);
+  if (own) Object.assign(own, patch);
+  else { state.bookStatus = state.bookStatus || {}; state.bookStatus[id] = { ...(state.bookStatus[id] || {}), ...patch }; }
+  save(true);
+}
+
+function renderLibrary() {
+  const all = libraryItems();
+  const counts = { toread: all.filter(b => b.status === 'toread').length, reading: all.filter(b => b.status === 'reading').length, read: all.filter(b => b.status === 'read').length };
+  const list = libFilter === 'sug' ? all.filter(b => b.builtin && !b.status) : all.filter(b => b.status === libFilter);
+  $('#apr').innerHTML = `
+    <button class="btn3d full" data-action="lib-add">${icon('plus')} Añadir un libro</button>
+    <p class="muted small center" style="margin-top:8px">Apunta lo que te recomienda la gente para no olvidarlo.</p>
+    <div class="lib-stats">
+      <div><b>${counts.read}</b><small>leídos</small></div>
+      <div><b>${counts.reading}</b><small>leyendo</small></div>
+      <div><b>${counts.toread}</b><small>por leer</small></div>
+    </div>
+    <div class="chips">
+      ${[['toread', 'Por leer'], ['reading', 'Leyendo'], ['read', 'Leídos'], ['sug', 'Sugerencias de Areté']].map(([k, l]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-action="lib-filter" data-f="${k}">${l}</button>`).join('')}
+    </div>
     <div class="books">
-      ${BOOKS.map(b => `<div class="book"><span class="b-spine c-${NODE_COLOR[b.cat]}"></span><div><b>${esc(b.title)}</b><small>${esc(b.author)}</small><p>${esc(b.why)}</p></div></div>`).join('')}
+      ${list.length ? list.map(b => `
+        <button class="book lib-book" data-action="lib-open" data-id="${esc(b.id)}">
+          <span class="b-spine ${b.builtin ? `c-${NODE_COLOR[b.cat]}` : 'c-brand'}"></span>
+          <div>
+            <b>${esc(b.title)}</b><small>${esc(b.author || 'Autor desconocido')}</small>
+            ${b.by ? `<span class="by-pill">${icon('user')} Te lo recomendó ${esc(b.by)}</span>` : ''}
+            ${b.status === 'read' && b.rating ? `<span class="stars">${'★'.repeat(b.rating)}${'☆'.repeat(5 - b.rating)}</span>` : ''}
+            ${libFilter === 'sug' ? `<p>${esc(b.why)}</p>` : ''}
+          </div>
+          ${b.status ? `<span class="st-pill st-${b.status}">${LIB_STATUS[b.status]}</span>` : ''}
+        </button>`).join('')
+      : `<div class="empty">${icon('book')}<p>${libFilter === 'read' ? 'Cuando termines un libro, márcalo como leído y aparecerá aquí.' : libFilter === 'sug' ? 'Ya has añadido todas las sugerencias a tu biblioteca.' : 'Nada por aquí todavía. Añade un libro o mira las sugerencias de Areté.'}</p></div>`}
     </div>`;
+}
+
+function openBook(id) {
+  const b = bookById(id); if (!b) return;
+  openModal(`
+    <h2>${esc(b.title)}</h2>
+    <p class="muted">${esc(b.author || 'Autor desconocido')}</p>
+    ${b.by ? `<span class="by-pill" style="margin-top:8px">${icon('user')} Te lo recomendó ${esc(b.by)}</span>` : ''}
+    ${b.why ? `<p style="margin-top:12px">${esc(b.why)}</p>` : ''}
+    <label class="field-label">¿En qué punto estás?</label>
+    <div class="seg3 lib-seg">${Object.entries(LIB_STATUS).map(([k, l]) => `<button class="${b.status === k ? 'on' : ''}" data-action="lib-status" data-id="${esc(id)}" data-v="${k}">${l}</button>`).join('')}</div>
+    <div id="lib-rate" ${b.status === 'read' ? '' : 'hidden'}>
+      <label class="field-label">¿Qué te pareció?</label>
+      <div class="rate">${[1, 2, 3, 4, 5].map(n => `<button class="${(b.rating || 0) >= n ? 'on' : ''}" data-action="lib-rate" data-id="${esc(id)}" data-v="${n}">★</button>`).join('')}</div>
+    </div>
+    <label class="field-label">Tus notas</label>
+    <textarea data-libnote="${esc(id)}" rows="4" placeholder="Por qué te lo recomendaron, qué te enseñó, frases que quieres recordar…">${esc(b.myNote || b.note || '')}</textarea>
+    <div class="sheet-actions">
+      <button class="btn3d" data-action="close-modal">Hecho</button>
+      ${b.builtin ? '' : `<button class="btn danger" data-action="lib-delete" data-id="${esc(id)}">${icon('trash')} Quitar de mi biblioteca</button>`}
+    </div>`);
+}
+
+function openAddBook() {
+  openModal(`
+    <h2>Añadir un libro</h2>
+    <label class="field-label" for="lib-title">Título</label>
+    <input type="text" id="lib-title" placeholder="Por ejemplo: El hombre en busca de sentido">
+    <label class="field-label" for="lib-author">Autor <span class="muted">(opcional)</span></label>
+    <input type="text" id="lib-author" placeholder="Viktor Frankl">
+    <label class="field-label" for="lib-by">¿Quién te lo recomendó? <span class="muted">(opcional)</span></label>
+    <input type="text" id="lib-by" placeholder="Un amigo, tu madre, un pódcast…">
+    <label class="field-label" for="lib-note">¿Por qué? <span class="muted">(opcional)</span></label>
+    <textarea id="lib-note" rows="3" placeholder="Lo que te dijeron sobre él"></textarea>
+    <label class="field-label">Estado</label>
+    <div class="seg3 lib-seg" id="lib-new-status">${Object.entries(LIB_STATUS).map(([k, l]) => `<button class="${k === 'toread' ? 'on' : ''}" data-action="lib-new-status" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="sheet-actions"><button class="btn3d" data-action="lib-save">${icon('check')} Guardar en mi biblioteca</button></div>`);
+  setTimeout(() => $('#lib-title')?.focus(), 80);
 }
 
 function quizHTML(p, key, qi, label = 'Pregunta de repaso') {
@@ -716,6 +809,7 @@ function cultureFlow(id) {
             <div class="talk-card">${icon('spark')}<div><b>Para conversar</b><p>${esc(p.talk)}</p></div></div>
             <div class="more-card">${icon('book')}<div><b>Si quieres saber más</b><p>${esc(p.more)}</p></div></div>
             <p class="muted small center">${icon('refresh')} Te la volveré a preguntar mañana, y luego cada vez más espaciado.</p>
+            <button class="link flag-link" data-action="flag-pill" data-id="${p.id}">${state.flags?.[p.id] ? '✓ Marcada para revisar' : '¿Algo no te cuadra? Márcalo para revisarlo'}</button>
           </div>`, cta: isDaily && !d.cultureDone ? 'Completar' : 'Terminar' },
     ],
     onDone: () => {
@@ -1196,6 +1290,8 @@ document.addEventListener('input', e => {
     if (t.dataset.nbind === 'title') growTitle();
     if (t.dataset.nbind === 'body') { growBody(); const w = $('#wcount'); if (w) w.textContent = `${words(t.value)} palabras`; }
     const s = $('#note-saved'); s.classList.add('show'); clearTimeout(s._t); s._t = setTimeout(() => s.classList.remove('show'), 1200);
+  } else if (t.dataset.libnote) {
+    setBook(t.dataset.libnote, { myNote: t.value });
   } else if (t.dataset.pnote) {
     const d = day(); d.practiceNotes = d.practiceNotes || {}; d.practiceNotes[t.dataset.pnote] = t.value; save();
   } else if (t.id === 'nsearch') {
@@ -1337,6 +1433,35 @@ document.addEventListener('click', e => {
     case 'cult-cat': openCultCat(a.dataset.id); break;
     case 'review': reviewFlow(S.dueCards().slice(0, 6)); break;
     case 'open-card': openCard(a.dataset.id); break;
+    case 'flag-pill': {
+      state.flags = state.flags || {}; const id = a.dataset.id;
+      if (state.flags[id]) delete state.flags[id]; else state.flags[id] = Date.now();
+      save(true); a.textContent = state.flags[id] ? '✓ Marcada para revisar' : '¿Algo no te cuadra? Márcalo para revisarlo';
+      if (state.flags[id]) toast('Anotado. Cuéntamelo y la revisamos.'); break;
+    }
+    case 'apr-tab': aprTab = a.dataset.t; renderAprender(); window.scrollTo({ top: 0 }); break;
+    case 'lib-filter': libFilter = a.dataset.f; renderLibrary(); break;
+    case 'lib-add': openAddBook(); break;
+    case 'lib-open': openBook(a.dataset.id); break;
+    case 'lib-new-status': $$('[data-action="lib-new-status"]').forEach(b => b.classList.toggle('on', b === a)); break;
+    case 'lib-save': {
+      const title = $('#lib-title').value.trim(); if (!title) { toast('Escribe al menos el título'); $('#lib-title').focus(); break; }
+      const status = $('[data-action="lib-new-status"].on')?.dataset.v || 'toread';
+      state.library = state.library || [];
+      state.library.unshift({ id: 'u:' + Date.now().toString(36), title, author: $('#lib-author').value.trim(), by: $('#lib-by').value.trim(), note: $('#lib-note').value.trim(), status, added: Date.now(), ...(status === 'read' ? { readAt: Date.now() } : {}) });
+      save(true); libFilter = status; $('#modal').hidden = true; renderAprender(); sfx.success(); toast('Libro guardado'); break;
+    }
+    case 'lib-status': {
+      const v = a.dataset.v; setBook(a.dataset.id, { status: v, ...(v === 'read' ? { readAt: Date.now() } : {}) });
+      $$('[data-action="lib-status"]').forEach(b => b.classList.toggle('on', b === a));
+      $('#lib-rate').hidden = v !== 'read'; sfx.tap();
+      if (v === 'read') { sfx.success(); toast('¡Libro terminado!'); S.checkAchievements().forEach(x => setTimeout(() => toast(`Insignia desbloqueada: ${x.title}`), 1400)); }
+      break;
+    }
+    case 'lib-rate': { const n = +a.dataset.v; setBook(a.dataset.id, { rating: n }); $$('[data-action="lib-rate"]').forEach(b => b.classList.toggle('on', +b.dataset.v <= n)); sfx.tap(); break; }
+    case 'lib-delete':
+      if (confirm('¿Quitar este libro de tu biblioteca?')) { state.library = (state.library || []).filter(b => b.id !== a.dataset.id); save(true); $('#modal').hidden = true; renderAprender(); toast('Libro quitado'); }
+      break;
     case 'quiz': {
       const key = a.dataset.key; if (flow.qa[key] != null) break;
       const i = +a.dataset.i, right = +a.dataset.a; flow.qa[key] = i;

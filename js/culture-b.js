@@ -59,7 +59,7 @@ export const PILLS_B = [
     hook: 'Una derrota que se convirtió en el símbolo eterno del coraje.',
     sections: [
       { h: 'El imperio contra las ciudades', p: [
-        'A comienzos del siglo V a. C., Persia era el mayor imperio del mundo, desde Egipto hasta la India. Las ciudades griegas eran pequeñas, independientes y a menudo enemigas entre sí. En el 490 a. C., los atenienses habían derrotado a un primer ejército persa en Maratón. Diez años después, el rey Jerjes volvió con una fuerza enorme, por tierra y por mar, para someter Grecia entera. Heródoto habla de millones de soldados; los historiadores actuales calculan algo más de cien mil, que ya era abrumador.',
+        'A comienzos del siglo V a. C., Persia era el mayor imperio del mundo, desde Egipto hasta la India. Las ciudades griegas eran pequeñas, independientes y a menudo enemigas entre sí. En el 490 a. C., los atenienses habían derrotado a un primer ejército persa en Maratón. Diez años después, el rey Jerjes volvió con una fuerza enorme, por tierra y por mar, para someter Grecia entera. Heródoto habla de más de cinco millones de hombres, una cifra imposible; los historiadores actuales, a partir de la logística de la época, calculan entre unos 120.000 y 300.000. La cifra exacta es incierta, pero en cualquier caso era abrumadora.',
       ] },
       { h: 'El desfiladero', p: [
         'En el verano del 480 a. C., una coalición griega de unos siete mil hombres, dirigida por el rey espartano Leónidas, se situó en las Termópilas, «las puertas calientes», un paso estrecho entre las montañas y el mar en el centro de Grecia. Allí el número importaba menos: en un frente estrecho, la disciplina de la falange griega, una pared de escudos y lanzas, contenía oleada tras oleada. Durante dos días, los persas, incluidos los Inmortales, la guardia de élite de Jerjes, no consiguieron pasar.',
@@ -97,12 +97,12 @@ export const PILLS_B = [
         'Tras la caída del califato en 1031, al-Ándalus se fragmentó en reinos de taifas, pero la vida intelectual siguió. En Córdoba nacieron, con doce años de diferencia, dos de los mayores pensadores de la Edad Media. Averroes, musulmán, médico y juez, escribió comentarios a casi toda la obra de Aristóteles. Traducidos al latín, fueron tan influyentes en las universidades europeas que lo llamaban simplemente «el Comentador». Defendió que la razón y la fe no se contradicen. Maimónides, judío, médico y filósofo, escribió la Guía de perplejos, un intento de conciliar la Biblia con Aristóteles. Ambos acabaron exiliados por la intolerancia de los almohades.',
       ] },
       { h: 'Lo que nos deja', p: [
-        'Al-Ándalus no fue un paraíso de tolerancia, como a veces se idealiza: hubo guerras, impuestos a los no musulmanes y persecuciones. Pero sí fue un lugar donde las culturas se cruzaron y el saber griego, a través del árabe, volvió a Europa. Cuando digas «ojalá», «aceite» o «algoritmo», estás usando esa herencia.',
+        'Al-Ándalus no fue un paraíso de tolerancia, como a veces se idealiza: hubo guerras, impuestos a los no musulmanes y persecuciones. Pero sí fue un lugar donde las culturas se cruzaron y el saber griego, a través del árabe, volvió a Europa. Cuando digas «ojalá», «aceite», «almohada» o «azúcar», estás usando esa herencia.',
       ] },
     ],
     keys: ['En el siglo X, Córdoba, capital del califato, era una de las grandes ciudades de Europa.', 'La Mezquita, iniciada en el 785, se amplió durante dos siglos y luego fue catedral.', 'Averroes (musulmán) y Maimónides (judío), ambos cordobeses, conectaron el saber griego con Europa.'],
     life: '¿Qué has aprendido de alguien muy distinto a ti en cultura o forma de pensar?',
-    talk: 'Palabras como «ojalá», «aceite», «almohada» o «algoritmo» vienen del árabe de al-Ándalus.',
+    talk: 'Palabras como «ojalá», «aceite», «almohada» o «azúcar» llegaron al español desde el árabe de al-Ándalus.',
     quiz: [
       { q: '¿Qué filósofo cordobés comentó la obra de Aristóteles?', opts: ['Séneca', 'Averroes', 'Ibn Battuta', 'Ramon Llull'], a: 1, why: 'Averroes, «el Comentador».' },
       { q: '¿Quién se proclamó califa en Córdoba en el 929?', opts: ['Abderramán I', 'Abderramán III', 'Almanzor', 'Al-Hakam II'], a: 1, why: 'Abderramán III fundó el califato de Córdoba.' },
@@ -171,7 +171,7 @@ export const PILLS_B = [
         'Hacia 1503, en Florencia, Leonardo da Vinci empezó el retrato de Lisa Gherardini, esposa de un comerciante de seda, Francesco del Giocondo; de ahí los nombres de Gioconda o Mona Lisa. Nunca lo entregó. Lo llevó consigo durante años, retocándolo, hasta que acabó en Francia, donde Leonardo pasó sus últimos años invitado por el rey Francisco I. Tras su muerte en 1519, el cuadro pasó a la colección real francesa y, después de la Revolución, al Museo del Louvre.',
       ] },
       { h: 'La técnica', p: [
-        'Leonardo aplicó capas finísimas de pintura translúcida, veladuras, para conseguir lo que llamaba sfumato: transiciones tan suaves entre luz y sombra que no se ven los contornos, «como el humo». Por eso la sonrisa parece cambiar según dónde miremos: las comisuras de los labios y de los ojos se funden en sombra. Detrás, un paisaje imaginario con dos horizontes a distinta altura refuerza la sensación de misterio. Fue también uno de los primeros retratos italianos en mostrar a la modelo de medio cuerpo, con las manos, y en un paisaje tan profundo.',
+        'Leonardo aplicó capas finísimas de pintura translúcida, veladuras, para conseguir lo que llamaba sfumato: transiciones tan suaves entre luz y sombra que no se ven los contornos, «como el humo». Por eso la sonrisa parece cambiar según dónde miremos: las comisuras de los labios y de los ojos se funden en sombra. Detrás, un paisaje imaginario con dos horizontes a distinta altura refuerza la sensación de misterio. Fue también uno de los primeros retratos italianos en mostrar a la modelo de medio cuerpo, con las manos, ante un paisaje imaginario; en Flandes ya existían precedentes, y Rafael adoptó después ese formato.',
       ] },
       { h: 'El robo', p: [
         'Durante siglos fue un cuadro admirado por los entendidos, pero no un icono mundial. Eso cambió el 21 de agosto de 1911. Vincenzo Peruggia, un vidriero italiano que había trabajado en el Louvre, se escondió en el museo, descolgó el cuadro un lunes, día de cierre, y salió con él bajo su bata de trabajo. Tardaron más de un día en darse cuenta de que faltaba. Los periódicos de todo el mundo publicaron su imagen; la policía llegó a interrogar a Picasso. Miles de personas fueron al Louvre a ver el hueco vacío en la pared.',
@@ -203,7 +203,7 @@ export const PILLS_B = [
       ] },
       { h: 'La Quinta del Sordo', p: [
         'En 1819, con más de setenta años, compró una casa de campo a orillas del Manzanares que ya se llamaba la Quinta del Sordo por un dueño anterior. Entre 1819 y 1823 pintó directamente sobre las paredes de dos salas catorce escenas al óleo que nunca pensó mostrar a nadie: un aquelarre, dos hombres luchando a garrotazos hundidos en el barro, un perro que asoma la cabeza en un vacío inmenso, y Saturno devorando a su hijo, con los ojos desorbitados de locura. Los títulos no son de Goya; se los pusieron después.',
-        'Hacia 1873 las pinturas se arrancaron de los muros y se pasaron a lienzo, y desde finales del siglo XIX están en el Museo del Prado. Goya, por su parte, se exilió a Burdeos, donde murió en 1828.',
+        'A partir de 1874, el restaurador Salvador Martínez Cubells arrancó las pinturas de los muros y las pasó a lienzo, y en 1881 se donaron al Museo del Prado, donde siguen. Goya, por su parte, se exilió a Burdeos, donde murió en 1828.',
       ] },
       { h: 'Por qué importa', p: [
         'Las Pinturas negras son arte hecho sin encargo, sin público, solo para enfrentarse a la vejez, la violencia y el miedo. Por eso muchos ven en ellas el nacimiento del arte moderno, de Munch al expresionismo. También son una lección vital: mirar de frente lo oscuro, darle forma, en lugar de esconderlo. Algo parecido a lo que haces cuando escribes en tu diario sobre lo que te duele.',
@@ -230,7 +230,7 @@ export const PILLS_B = [
         'En 1888 se fue a Arlés, en Provenza, buscando la luz del sur. Allí pintó los girasoles, el dormitorio, el café nocturno, e invitó a Paul Gauguin a vivir con él en la Casa Amarilla con el sueño de fundar una comunidad de artistas. La convivencia acabó mal: tras una discusión, Van Gogh se cortó parte de la oreja izquierda. Sufría crisis que hoy se discuten (epilepsia, trastorno bipolar, otras hipótesis), y en mayo de 1889 ingresó voluntariamente en el asilo de Saint-Paul de Mausole, en Saint-Rémy-de-Provence.',
       ] },
       { h: 'La noche estrellada', p: [
-        'En junio de 1889, desde la ventana de su habitación con barrotes, pintó La noche estrellada. No la pintó al natural: de noche no podía pintar en su cuarto, así que la compuso de memoria y con imaginación. El pueblo, con su campanario, es inventado o recordado; el ciprés, en primer plano, sube como una llama oscura hacia el cielo. Y el cielo es un torbellino de espirales, estrellas como soles y una luna creciente envuelta en luz. Él mismo no la consideraba de sus mejores obras.',
+        'En junio de 1889, desde la ventana de su habitación con barrotes, pintó La noche estrellada. No la pintó al natural: de noche no podía pintar en su cuarto, así que la compuso de memoria y con imaginación. El pueblo, con su campanario, es inventado o recordado; el ciprés, en primer plano, sube como una llama oscura hacia el cielo. Y el cielo es un torbellino de espirales, estrellas como soles y una luna creciente envuelta en luz. Él mismo, en una carta al pintor Émile Bernard, llegó a llamarla un fracaso: le incomodaba haberla pintado de imaginación y no del natural.',
         'Hoy está en el Museo de Arte Moderno de Nueva York y es una de las imágenes más reproducidas del mundo.',
       ] },
       { h: 'El final y la lección', p: [

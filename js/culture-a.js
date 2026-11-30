@@ -119,7 +119,7 @@ export const PILLS_A = [
     hook: 'El hombre más poderoso del mundo escribía cada noche para no olvidar cómo ser bueno.',
     sections: [
       { h: 'Un emperador que no quería serlo', p: [
-        'Marco Aurelio nació en Roma en el 121 d. C. Desde joven le atrajo la filosofía; con unos doce años quiso vestir como los filósofos y dormir en el suelo, hasta que su madre le convenció de usar una manta. El emperador Adriano se fijó en él y dispuso que Antonino Pío lo adoptara como heredero. Llegó al trono en el 161 y gobernó hasta su muerte en el 180, los últimos años de la llamada época de los cinco buenos emperadores.',
+        'Marco Aurelio nació en Roma en el 121 d. C. Desde joven le atrajo la filosofía; con unos doce años adoptó el manto de los filósofos y quiso dormir en el suelo, hasta que su madre le convenció de usar al menos un lecho cubierto de pieles. El emperador Adriano se fijó en él y dispuso que Antonino Pío lo adoptara como heredero. Llegó al trono en el 161 y gobernó hasta su muerte en el 180, los últimos años de la llamada época de los cinco buenos emperadores.',
         'Su reinado fue cualquier cosa menos tranquilo: guerras contra los partos en Oriente, invasiones de marcomanos y cuados en la frontera del Danubio, y una epidemia terrible, la llamada peste antonina, que mató a millones de personas en el Imperio.',
       ] },
       { h: 'Notas para sí mismo', p: [

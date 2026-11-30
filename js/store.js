@@ -206,6 +206,24 @@ function generate(k) {
   return d;
 }
 
+// Los retos de «cuando ocurra» son herramientas: si un plan ya creado los tiene (y no están hechos), se cambian
+const isTool = id => GUIDES[id]?.type === 'trigger';
+function cleanRoute(d, k) {
+  if (!d.challenges?.some(c => !c.done && isTool(c.id))) return false;
+  const rand = rng(hash(k + 'clean'));
+  const used = new Set(d.challenges.map(c => c.id));
+  const avoid = recentIds('challenges', 14); used.forEach(id => avoid.add(id));
+  const areas = [d.focus, ...rankedAreas().filter(a => a !== d.focus)].filter(Boolean);
+  d.challenges = d.challenges.map(c => {
+    if (c.done || !isTool(c.id)) return c;
+    const cat = CHALLENGES.find(x => x.id === c.id)?.cat;
+    const ch = pickFor(CHALLENGES.filter(x => x.cat === cat && !isTool(x.id) && !used.has(x.id)), areas.slice(0, 3), avoid, rand);
+    used.add(ch.id); avoid.add(ch.id);
+    return { id: ch.id, done: false, feel: '' };
+  });
+  return true;
+}
+
 // Siguiente píldora de cultura sin leer
 export function nextCulture(k = todayKey()) {
   const unread = CULTURE.filter(c => !state.read?.[c.id]);
@@ -218,6 +236,7 @@ export function day(k = todayKey()) {
   if (cur && cur.focus) {
     if (!cur.cultureId) { cur.cultureId = nextCulture(k); save(); }
     if (!cur.reviewIds) { cur.reviewIds = dueCards(k).slice(0, 4); save(); }
+    if (cleanRoute(cur, k)) save(true);
     return cur;
   }
   // Día antiguo sin personalizar: si no has empezado, lo rehacemos
@@ -314,6 +333,7 @@ const RULES = {
   known: () => state.profile.assessed,
   known10: () => state.profile.known.length >= 10,
   read10: () => Object.keys(state.read || {}).length >= 10,
+  books5: () => [...(state.library || []), ...Object.values(state.bookStatus || {})].filter(b => b.status === 'read').length >= 5,
   memory10: () => Object.values(state.cards || {}).filter(c => c.box >= 3).length >= 10,
   read30: () => Object.keys(state.read || {}).length >= 30,
   tools5: () => state.notes.filter(n => n.kind === 'tool').length >= 5,
