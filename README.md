@@ -12,6 +12,8 @@ Luego abre http://localhost:5173. Funciona sin conexión (PWA) y se puede instal
 
 ## En el iPhone
 
+**App publicada:** https://juacarchi.github.io/arete/ → ábrela en Safari, toca Compartir → «Añadir a pantalla de inicio». Cada `git push` a `main` la actualiza (tarda uno o dos minutos).
+
 **Para probar ahora (misma wifi):** con el servidor arrancado, abre en Safari `http://IP-DE-TU-PC:5173`. Si Windows pregunta por el firewall, permite Python en redes privadas. Así no funciona sin conexión, y los datos se guardan para esa dirección concreta.
 
 **Uso definitivo:** publicar la app con HTTPS (por ejemplo en GitHub Pages) y en Safari tocar Compartir → «Añadir a pantalla de inicio». Así se abre a pantalla completa, funciona sin conexión y los datos se quedan en el iPhone. El código no contiene datos personales: tu diario vive solo en el teléfono.
