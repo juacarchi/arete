@@ -197,6 +197,13 @@ export const TAGS = {
   p5: ['proposito', 'coraje'], p6: ['juicio', 'autocompasion'], p7: ['coraje'], p8: ['autocompasion'],
   p9: ['disciplina'], p10: ['disciplina', 'proposito'], p11: ['proposito'], p12: ['proposito', 'autocompasion'],
   p13: ['conexion'], p14: ['autocompasion', 'juicio'], p15: ['disciplina', 'serenidad'],
+  e17: ['serenidad', 'juicio'], e18: ['presencia', 'conexion'], e19: ['juicio', 'serenidad'], e20: ['disciplina', 'coraje'],
+  e21: ['conexion', 'juicio'], e22: ['conexion', 'proposito'],
+  m16: ['presencia', 'serenidad'], m17: ['serenidad', 'presencia'], m18: ['presencia'], m19: ['presencia', 'serenidad'],
+  m20: ['conexion', 'presencia'], m21: ['presencia', 'disciplina'],
+  p16: ['conexion'], p17: ['conexion', 'coraje'], p18: ['disciplina', 'serenidad'], p19: ['disciplina', 'proposito'],
+  p20: ['disciplina', 'serenidad'], p21: ['presencia', 'autocompasion'], p22: ['proposito', 'juicio'],
+  p23: ['autocompasion', 'proposito'], p24: ['disciplina', 'serenidad'],
   // Preguntas del día
   r1: ['coraje', 'disciplina'], r2: ['proposito'], r3: ['juicio', 'autocompasion'], r4: ['juicio'], r5: ['coraje'],
   r6: ['coraje'], r7: ['proposito'], r8: ['autocompasion', 'juicio'], r9: ['conexion'], r10: ['disciplina'],

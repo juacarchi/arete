@@ -2,6 +2,8 @@ import { QUOTES, CHALLENGES, QUESTIONS, PRACTICES, VIRTUES, CATEGORIES, BOOKS, I
 import { icon, VIRTUE_ICON, CAT_ICON } from './icons.js';
 import { JOURNAL, FOLLOWUPS, EMOTIONS, allPrompts } from './journal.js';
 import { GUIDES, TYPES } from './guides.js';
+import { CULTURE, CULT_CATS } from './culture.js';
+import { TOOLS, FEELINGS } from './tools.js';
 import { AREAS, AREA_IDS, ASSESSMENT, LIKERT, VALUES, KNOW, CHECKIN, CHECKIN_SCALE, AREA_INTENTIONS, DOMAINS, TRENDS } from './eudaimonia.js';
 import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
@@ -21,8 +23,8 @@ function setPath(obj, path, val) {
 }
 const getPath = (obj, path) => path.split('.').reduce((o, p) => o?.[p], obj);
 
-const NODE_COLOR = { morning: 'orange', estoico: 'violet', mindful: 'green', psico: 'blue', reflection: 'rose', evening: 'indigo' };
-const NODE_ICON = { morning: 'sun', reflection: 'bulb', evening: 'moon' };
+const NODE_COLOR = { morning: 'orange', estoico: 'violet', mindful: 'green', psico: 'blue', reflection: 'rose', evening: 'indigo', culture: 'teal' };
+const NODE_ICON = { morning: 'sun', reflection: 'bulb', evening: 'moon', culture: 'book' };
 const ARTICLE = { sabiduria: 'la', coraje: 'el', justicia: 'la', templanza: 'la' };
 const MOODS = [{ e: '😞', l: 'Muy mal' }, { e: '😕', l: 'Regular' }, { e: '😐', l: 'Normal' }, { e: '🙂', l: 'Bien' }, { e: '😄', l: 'Genial' }];
 const SHORT = { serenidad: 'Serenidad', disciplina: 'Disciplina', coraje: 'Coraje', juicio: 'Perspectiva', conexion: 'Conexión', proposito: 'Propósito', presencia: 'Presencia', autocompasion: 'Autocompasión' };
@@ -35,7 +37,7 @@ $('.modal-close').innerHTML = icon('close');
 /* ───────────── Navegación ───────────── */
 let tab = 'hoy';
 const view = $('#view');
-const views = { hoy: renderHoy, pensar: renderPensar, practicas: renderPracticas, perfil: renderPerfil };
+const views = { hoy: renderHoy, aprender: renderAprender, pensar: renderPensar, herramientas: renderHerramientas, perfil: renderPerfil };
 
 function go(t) {
   tab = t;
@@ -107,7 +109,8 @@ function renderHoy() {
         <button class="node chest ${perfect ? 'done c-gold' : 'locked'}" data-action="chest" aria-label="Cofre del día perfecto">${icon('trophy')}</button>
         <span class="node-label"><b>Día perfecto</b><small>+${XP.perfect} XP extra</small></span>
       </div>
-    </div>`;
+    </div>
+    <button class="sos-link" data-go="herramientas">${icon('heart')}<span>¿Un momento difícil? <b>Abre tus herramientas</b></span>${icon('chev', 'chev')}</button>`;
 }
 
 function nodeHTML(m, isNext, x) {
@@ -115,7 +118,7 @@ function nodeHTML(m, isNext, x) {
   const ic = m.kind === 'challenge' ? CAT_ICON[m.cat] : NODE_ICON[m.kind];
   const area = m.kind === 'challenge' ? S.tagsOf(day().challenges[m.index].id)[0] : '';
   const g = m.kind === 'challenge' ? guideOf(day().challenges[m.index].id) : null;
-  const sub = m.kind === 'challenge' ? `${TYPES[g.type].label}${area ? ` · ${SHORT[area]}` : ''}` : m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : 'Repasa tu día';
+  const sub = m.kind === 'challenge' ? `${TYPES[g.type].label}${area ? ` · ${SHORT[area]}` : ''}` : m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : m.kind === 'culture' ? `${CULT_CATS[cultById(day().cultureId)?.cat]?.name || 'Cultura'} · 3 min` : 'Repasa tu día';
   return `
     <div class="node-wrap" style="--x:${x}px">
       ${isNext ? '<div class="bubble">Empezar</div>' : ''}
@@ -231,6 +234,7 @@ function openMission(id) {
   if (id === 'morning') morningFlow();
   else if (id === 'reflection') reflectionFlow();
   else if (id === 'evening') eveningFlow();
+  else if (id === 'culture') cultureFlow(day().cultureId);
   else challengeFlow(+id.slice(2));
 }
 
@@ -466,6 +470,7 @@ function renderNoteList() {
   const el = $('#nlist'); if (!el) return;
   el.innerHTML = notes.length ? `<div class="notes">${notes.map(n => `
       <button class="note-card" data-action="open-note" data-id="${n.id}">
+        ${n.kind === 'tool' ? `<span class="emo-pill tool-pill">${icon('shield')} Herramienta${n.before != null ? ` · ${n.before} → ${n.after}` : ''}</span>` : ''}
         ${n.prompt ? `<span class="nc-prompt">${esc(n.prompt)}</span>` : `<b>${esc(n.title || 'Nota libre')}</b>`}
         <p>${esc((n.body || '').slice(0, 160)) || '<span class="muted">Vacía</span>'}</p>
         <span class="nc-meta"><small>${fmtShort(n.updated)} · ${words(n.body)} palabras</small>${(n.emotions || []).slice(0, 3).map(e => `<span class="emo-pill">${esc(e)}</span>`).join('')}</span>
@@ -601,13 +606,154 @@ function entryHTML(k) {
     </article>`;
 }
 
-/* ═════════════ PRÁCTICAS ═════════════ */
-let pfilter = 'all';
-function renderPracticas() {
+/* ═════════════ APRENDER · Cultura ═════════════ */
+const cultById = id => CULTURE.find(c => c.id === id);
+const readCount = () => Object.keys(state.read || {}).length;
+
+function renderAprender() {
+  const d = day(); const p = cultById(d.cultureId) || CULTURE[0]; const C = CULT_CATS[p.cat];
+  const n = readCount();
+  view.innerHTML = `
+    <section class="page-head"><h1>Aprender</h1><p class="muted">Cultura y sabiduría, una píldora cada día. Conversar es más fácil cuando sabes cosas que te apasionan.</p></section>
+
+    <button class="pill-today c-${C.color}" data-action="open-culture" data-id="${p.id}">
+      <span class="pt-top"><span class="pt-cat">${icon(C.icon)} ${C.name}</span><span>${d.cultureDone ? '✓ Leída hoy' : `+${XP.culture} XP`}</span></span>
+      <small>Píldora de hoy</small>
+      <b>${esc(p.title)}</b>
+      <span class="pt-cta">${d.cultureDone ? 'Releer' : 'Leer · 3 min'} ${icon('chev')}</span>
+    </button>
+
+    <section class="card">
+      <div class="row between"><b>Tu cultura</b><span class="muted small">${n}/${CULTURE.length} píldoras</span></div>
+      <div class="bar thick"><i class="c-teal" style="width:${100 * n / CULTURE.length}%"></i></div>
+      ${n >= 3 ? `<button class="btn full" style="margin-top:14px" data-action="review">${icon('bolt')} Pon a prueba tu memoria · 3 preguntas</button>`
+        : '<p class="muted small" style="margin-top:10px">Cuando leas 3 píldoras podrás repasar con preguntas.</p>'}
+    </section>
+
+    <h3 class="sec">Explora por temas</h3>
+    <div class="cult-grid">
+      ${Object.entries(CULT_CATS).map(([id, c]) => { const all = CULTURE.filter(x => x.cat === id); const r = all.filter(x => state.read?.[x.id]).length; return `
+        <button class="cult-cat c-${c.color}" data-action="cult-cat" data-id="${id}">
+          <span class="cc-ic">${icon(c.icon)}</span><b>${c.name}</b><small>${r}/${all.length}</small>
+        </button>`; }).join('')}
+    </div>
+
+    <h3 class="sec">Biblioteca recomendada</h3>
+    <div class="books">
+      ${BOOKS.map(b => `<div class="book"><span class="b-spine c-${NODE_COLOR[b.cat]}"></span><div><b>${esc(b.title)}</b><small>${esc(b.author)}</small><p>${esc(b.why)}</p></div></div>`).join('')}
+    </div>`;
+}
+
+function quizHTML(p, key) {
+  const ans = flow.qa[key];
+  return `
+    <div class="eyebrow">Pregunta de repaso</div>
+    <h2 class="step-title">${esc(p.quiz.q)}</h2>
+    <div class="options">
+      ${p.quiz.opts.map((o, i) => { const st = ans == null ? '' : i === p.quiz.a ? 'right' : i === ans ? 'wrong' : 'dim'; return `
+        <button class="option simple quiz-opt ${st}" data-action="quiz" data-key="${key}" data-i="${i}" data-a="${p.quiz.a}"><span class="opt-txt"><b>${esc(o)}</b></span></button>`; }).join('')}
+    </div>
+    <div class="quiz-why ${ans == null ? '' : 'open'}" id="why-${key}">
+      <b>${ans === p.quiz.a ? '¡Correcto!' : 'Casi.'}</b> ${esc(p.quiz.why)}
+    </div>`;
+}
+
+function cultureFlow(id) {
+  const p = cultById(id); if (!p) return;
+  const d = day(); const isDaily = id === d.cultureId; const firstRead = !state.read?.[id];
+  const C = CULT_CATS[p.cat];
+  openFlow({
+    target: d, color: C.color, qa: {},
+    steps: [
+      { html: () => `
+          <article class="reading">
+            <span class="theme-pill c-${C.color}">${icon(C.icon)} ${C.name}</span>
+            <h1 class="r-title">${esc(p.title)}</h1>
+            ${p.body.map(par => `<p>${esc(par)}</p>`).join('')}
+          </article>`, cta: 'Siguiente' },
+      { html: () => quizHTML(p, 'q'), valid: () => flow.qa.q != null },
+      { html: () => `
+          <div class="talk">
+            <div class="talk-card">${icon('spark')}<div><b>Para conversar</b><p>${esc(p.talk)}</p></div></div>
+            <div class="more-card">${icon('book')}<div><b>Si quieres saber más</b><p>${esc(p.more)}</p></div></div>
+          </div>`, cta: isDaily && !d.cultureDone ? 'Completar' : 'Terminar' },
+    ],
+    onDone: () => {
+      const markRead = () => { state.read = state.read || {}; if (!state.read[id]) state.read[id] = Date.now(); };
+      if (isDaily && !d.cultureDone) {
+        completeMission(() => { markRead(); d.cultureDone = true; }, { wasDone: false, title: '¡Un poco más sabio!', icon: C.icon, color: C.color });
+      } else {
+        if (firstRead) { markRead(); state.bonusXP = (state.bonusXP || 0) + XP.read; }
+        save(true); closeFlow();
+        toast(firstRead ? `Píldora leída · +${XP.read} XP` : 'Buen repaso');
+        S.checkAchievements().forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 1600));
+      }
+    },
+  });
+}
+
+function reviewFlow() {
+  const read = CULTURE.filter(c => state.read?.[c.id]);
+  const picks = read.sort(() => Math.random() - 0.5).slice(0, 3);
+  openFlow({
+    target: state, color: 'teal', qa: {},
+    steps: [
+      ...picks.map((p, i) => ({ html: () => quizHTML(p, `r${i}`), valid: () => flow.qa[`r${i}`] != null })),
+      { html: () => {
+          const ok = picks.filter((p, i) => flow.qa[`r${i}`] === p.quiz.a).length;
+          return `<div class="celebrate small"><div class="burst c-teal">${icon(ok === picks.length ? 'trophy' : 'bulb')}</div>
+            <h2>${ok} de ${picks.length} correctas</h2><p class="muted">${ok === picks.length ? '¡Memoria de elefante!' : 'Repasar es la mejor forma de que se quede.'} +${ok * XP.review} XP</p></div>`; },
+        cta: 'Terminar' },
+    ],
+    onDone: () => {
+      const ok = picks.filter((p, i) => flow.qa[`r${i}`] === p.quiz.a).length;
+      state.bonusXP = (state.bonusXP || 0) + ok * XP.review; save(true); closeFlow();
+    },
+  });
+}
+
+function openCultCat(cat) {
+  const c = CULT_CATS[cat]; const d = day();
+  openModal(`
+    <span class="theme-pill c-${c.color}">${icon(c.icon)} ${c.name}</span>
+    <h2 style="margin-top:10px">Píldoras de ${c.name.toLowerCase()}</h2>
+    <div class="options" style="margin-top:14px">
+      ${CULTURE.filter(x => x.cat === cat).map(p => `
+        <button class="option simple ${state.read?.[p.id] ? 'is-done' : ''}" data-action="open-culture" data-id="${p.id}">
+          <span class="opt-txt"><b>${esc(p.title)}</b><small>${state.read?.[p.id] ? '✓ Leída' : p.id === d.cultureId ? 'Píldora de hoy' : 'Nueva'}</small></span>${icon('chev', 'chev')}
+        </button>`).join('')}
+    </div>`);
+}
+
+/* ═════════════ HERRAMIENTAS · Momentos difíciles ═════════════ */
+let feeling = '', pfilter = 'all';
+function renderHerramientas() {
   const d = day();
+  const tools = feeling ? [...TOOLS.filter(t => t.for.includes(feeling)), ...TOOLS.filter(t => !t.for.includes(feeling))] : TOOLS;
   const list = PRACTICES.filter(p => pfilter === 'all' || p.cat === pfilter);
   view.innerHTML = `
-    <section class="page-head"><h1>Prácticas</h1><p class="muted">Ejercicios guiados para cuando los necesites. +${XP.practice} XP cada una.</p></section>
+    <section class="page-head"><h1>Herramientas</h1><p class="muted">Para los momentos difíciles. Respira: no tienes que resolverlo todo ahora.</p></section>
+
+    <button class="sos-card" data-action="sos-breath">
+      <span class="sos-ic">${icon('wave')}</span>
+      <div><b>Respira un minuto</b><small>Antes de nada, calma el cuerpo.</small></div>${icon('chev', 'chev')}
+    </button>
+
+    <h3 class="sec">¿Qué sientes ahora?</h3>
+    <div class="feel-grid">
+      ${FEELINGS.map(f => `<button class="feel ${feeling === f.id ? 'on' : ''}" data-action="feeling" data-id="${f.id}"><span>${f.emoji}</span><small>${f.label}</small></button>`).join('')}
+    </div>
+
+    <h3 class="sec">${feeling ? 'Te pueden ayudar' : 'Ejercicios guiados'}</h3>
+    <div class="tools">
+      ${tools.map(t => { const rec = feeling && t.for.includes(feeling); return `
+        <button class="tool ${feeling && !rec ? 'dim' : ''}" data-action="open-tool" data-id="${t.id}">
+          <span class="p-ic c-${t.color}">${icon(t.icon)}</span>
+          <span class="p-txt"><b>${esc(t.title)}</b><small>${esc(t.intro)}</small><em>${t.minutes} min${rec ? ' · Recomendada' : ''}</em></span>
+        </button>`; }).join('')}
+    </div>
+
+    <h3 class="sec">Prácticas guiadas</h3>
     <div class="chips">
       ${[['all', 'Todas'], ...Object.entries(CATEGORIES)].map(([id, n]) => `<button class="chip ${pfilter === id ? 'on' : ''}" data-action="pfilter" data-f="${id}">${n}</button>`).join('')}
     </div>
@@ -619,15 +765,74 @@ function renderPracticas() {
           ${icon('chev', 'chev')}
         </button>`; }).join('')}
     </div>
-    <h3 class="sec">Biblioteca recomendada</h3>
-    <div class="books">
-      ${BOOKS.filter(b => pfilter === 'all' || b.cat === pfilter).map(b => `
-        <div class="book"><span class="b-spine c-${NODE_COLOR[b.cat]}"></span><div><b>${esc(b.title)}</b><small>${esc(b.author)}</small><p>${esc(b.why)}</p></div></div>`).join('')}
-    </div>`;
+
+    <div class="crisis">${icon('heart')}<p>Si sientes que no puedes más o piensas en hacerte daño, no estás solo: llama al <b>024</b> (España, gratuito, 24 horas) o al <b>112</b> si es una emergencia.</p></div>`;
+}
+
+function toolFlow(id) {
+  const t = TOOLS.find(x => x.id === id); if (!t) return;
+  const data = { scores: [], answers: [] };
+  openFlow({
+    target: data, color: t.color,
+    steps: [
+      { html: () => `
+          <div class="step-center">
+            <span class="p-ic big c-${t.color}" style="margin:0 auto 14px">${icon(t.icon)}</span>
+            <h2 class="step-title">${esc(t.title)}</h2>
+            <p class="step-sub">${esc(t.intro)}</p>
+            <p class="muted small">${t.minutes} minutos · ${esc(t.src)}</p>
+          </div>`, cta: 'Empezar' },
+      ...t.steps.map((s, i) => {
+        if (s.type === 'scale') return {
+          html: () => `
+            <h2 class="step-title">${esc(s.q)}</h2>
+            <p class="step-sub">0 = nada · 10 = muchísimo</p>
+            <div class="scale">${Array.from({ length: 11 }, (_, v) => `<button class="${data.scores[i] === v ? 'on' : ''}" data-action="tscale" data-i="${i}" data-v="${v}" style="--h:${v * 10}">${v}</button>`).join('')}</div>`,
+          valid: () => data.scores[i] != null };
+        if (s.type === 'info') return {
+          html: () => `
+            <div class="step-center">
+              <div class="info-ring ${s.seconds ? 'run' : ''}" style="--s:${s.seconds || 0}s">${icon('wave')}</div>
+              <h2 class="step-title">${esc(s.q)}</h2>
+              ${s.seconds ? `<p class="muted small">Tómate unos ${s.seconds} segundos.</p>` : ''}
+            </div>`, cta: 'Hecho' };
+        return {
+          html: () => `
+            <h2 class="step-title">${esc(s.q)}</h2>
+            ${s.hint ? `<p class="step-sub">${esc(s.hint)}</p>` : ''}
+            <textarea class="tall" data-tans="${i}" autofocus placeholder="Escribe aquí…">${esc(data.answers[i] || '')}</textarea>`,
+          valid: () => filled(data.answers[i]) };
+      }),
+    ],
+    onDone: () => {
+      const sc = t.steps.map((s, i) => s.type === 'scale' ? data.scores[i] : null).filter(v => v != null);
+      const before = sc[0], after = sc.at(-1);
+      const body = t.steps.map((s, i) => s.type === 'text' && filled(data.answers[i]) ? `${s.q}\n${data.answers[i].trim()}` : '').filter(Boolean).join('\n\n')
+        + (before != null ? `\n\nMalestar: ${before} → ${after}` : '');
+      state.notes.push({ id: Date.now().toString(36), kind: 'tool', toolId: t.id, prompt: t.title, body, before, after, emotions: feeling ? [FEELINGS.find(f => f.id === feeling).label] : [], created: Date.now(), updated: Date.now() });
+      save(true);
+      const fresh = S.checkAchievements();
+      const diff = before - after;
+      flow.celebrated = false;
+      $('#flow').innerHTML = `
+        <div class="flow-body celebrate">
+          <div class="burst c-${t.color}">${icon(diff > 0 ? 'heart' : 'spark')}</div>
+          <h1>${diff > 0 ? 'Bien hecho' : 'Gracias por parar'}</h1>
+          ${before != null ? `<div class="before-after"><div><small>Antes</small><b>${before}</b></div>${icon('chev')}<div><small>Ahora</small><b>${after}</b></div></div>` : ''}
+          <p class="muted" style="max-width:340px">${diff >= 3 ? 'Tu malestar ha bajado bastante. Recuerda esta herramienta: funciona contigo.'
+            : diff > 0 ? 'Ha bajado un poco. A veces eso es todo lo que hace falta para dar el siguiente paso.'
+            : 'No siempre baja enseguida, y está bien. Has dado un paso: mirarlo de frente. Si sigue pesando, habla con alguien de confianza.'}</p>
+          <p class="small muted" style="margin-top:12px">${icon('pen')} Guardado en tu diario (Pensar).</p>
+          ${fresh.map(a => `<div class="banner ach">${icon(a.icon)}<div><b>Insignia: ${esc(a.title)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}
+        </div>
+        <footer class="flow-foot"><button class="btn3d" data-action="flow-close">Cerrar</button></footer>`;
+      sfx.success();
+    },
+  });
 }
 
 function openModal(html) { $('#modal-body').innerHTML = html; $('#modal').hidden = false; }
-function closeModal() { stopTimer(); $('#modal').hidden = true; if (tab === 'practicas') renderPracticas(); }
+function closeModal() { stopTimer(); $('#modal').hidden = true; if (tab === 'herramientas') renderHerramientas(); if (tab === 'aprender') renderAprender(); }
 
 function openPractice(id) {
   const p = byId(PRACTICES, id); if (!p) return;
@@ -658,7 +863,7 @@ function markPractice(id) {
 /* ── Temporizador ── */
 let timer = null;
 function startTimer(id) {
-  const p = byId(PRACTICES, id); if (!p) return;
+  const p = typeof id === 'object' ? id : byId(PRACTICES, id); if (!p) return;
   stopTimer();
   const total = p.minutes * 60;
   const phases = p.breath ? [['Inhala', p.breath[0], 1], ['Sostén', p.breath[1], 1], ['Exhala', p.breath[2], .55], ['Sostén', p.breath[3], .55]].filter(x => x[1] > 0) : null;
@@ -683,7 +888,7 @@ function startTimer(id) {
       if (idx !== timer.last) { const b = $('#breath'); b.style.transitionDuration = `${secs}s`; b.style.transform = `scale(${scale})`; timer.last = idx; }
     }
     if (timer.left <= 0) {
-      stopTimer(); sfx.bell(); markPractice(p.id);
+      stopTimer(); sfx.bell(); if (p.id !== 'sos') markPractice(p.id);
       $('#modal-body').innerHTML = `<div class="celebrate small"><div class="burst c-green">${icon('check')}</div><h2>Práctica completada</h2><p class="muted">Lleva esta calma contigo al resto del día.</p></div><div class="sheet-actions"><button class="btn3d" data-action="close-modal">Continuar</button></div>`;
       return;
     }
@@ -912,6 +1117,8 @@ document.addEventListener('input', e => {
     setPath(flow.target, t.dataset.fbind, t.value); save(); refreshCTA();
     if (t.dataset.fbind === 'answer') { const c = $('#charcount'); if (c) c.textContent = charHint(t.value); }
     if (t.dataset.fbind === 'intention') $$('[data-action="intent"]').forEach(b => b.classList.remove('on'));
+  } else if (t.dataset.tans != null && flow) {
+    flow.target.answers[+t.dataset.tans] = t.value; refreshCTA();
   } else if (t.dataset.nuNote != null && flow?.nu) {
     flow.nu.notes[+t.dataset.nuNote] = t.value;
   } else if (t.dataset.nbind && editingNote) {
@@ -1055,7 +1262,27 @@ document.addEventListener('click', e => {
     }
 
     // Prácticas
-    case 'pfilter': pfilter = a.dataset.f; renderPracticas(); break;
+    case 'pfilter': pfilter = a.dataset.f; renderHerramientas(); break;
+    case 'open-culture': $('#modal').hidden = true; cultureFlow(a.dataset.id); break;
+    case 'cult-cat': openCultCat(a.dataset.id); break;
+    case 'review': reviewFlow(); break;
+    case 'quiz': {
+      const key = a.dataset.key; if (flow.qa[key] != null) break;
+      const i = +a.dataset.i, right = +a.dataset.a; flow.qa[key] = i;
+      $$(`[data-action="quiz"][data-key="${key}"]`).forEach(b => b.classList.add(+b.dataset.i === right ? 'right' : +b.dataset.i === i ? 'wrong' : 'dim'));
+      const w = $(`#why-${key}`); w.innerHTML = `<b>${i === right ? '¡Correcto!' : 'Casi.'}</b> ${w.innerHTML.trim().replace(/^<b>.*?<\/b>\s*/, '')}`; w.classList.add('open');
+      i === right ? (sfx.success(), haptic(15)) : (sfx.tap(), haptic([30, 40, 30]));
+      refreshCTA(); break;
+    }
+    case 'feeling': feeling = feeling === a.dataset.id ? '' : a.dataset.id; sfx.tap(); renderHerramientas(); break;
+    case 'open-tool': toolFlow(a.dataset.id); break;
+    case 'tscale': {
+      flow.target.scores[+a.dataset.i] = +a.dataset.v;
+      $$('[data-action="tscale"]').forEach(b => b.classList.toggle('on', b === a)); sfx.tap(); haptic(8); refreshCTA(); break;
+    }
+    case 'sos-breath': {
+      const base = byId(PRACTICES, 'pr7'); openModal(''); startTimer({ ...base, id: 'sos', minutes: 1 }); break;
+    }
     case 'open-practice': openPractice(a.dataset.id); break;
     case 'start-timer': startTimer(a.dataset.id); break;
     case 'pause-timer': if (timer) { timer.running = !timer.running; a.textContent = timer.running ? 'Pausa' : 'Continuar'; } break;

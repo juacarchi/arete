@@ -1,6 +1,8 @@
 // Estado, modelo del día y gamificación (XP, niveles, rachas, insignias).
 import { QUOTES, CHALLENGES, QUESTIONS, CATEGORIES, VIRTUES, XP, LEVELS, ACHIEVEMENTS } from './data.js';
 import { AREAS, AREA_IDS, ASSESSMENT, KNOW, TAGS, AREA_INTENTIONS } from './eudaimonia.js';
+import { GUIDES } from './guides.js';
+import { CULTURE } from './culture.js';
 
 const KEY = 'arete-v2';
 export const state = load();
@@ -9,7 +11,7 @@ function blankProfile() {
   return { assessed: false, scores: Object.fromEntries(AREA_IDS.map(a => [a, 50])), values: [], dream: '', history: [], known: [], lastAssessed: 0, trends: {}, domains: {}, notes: [] };
 }
 function blank() {
-  return { name: '', onboarded: false, days: {}, notes: [], achievements: {}, sound: true, createdAt: Date.now(), profile: blankProfile() };
+  return { name: '', onboarded: false, days: {}, notes: [], achievements: {}, sound: true, createdAt: Date.now(), profile: blankProfile(), read: {}, bonusXP: 0 };
 }
 function load() {
   try {
@@ -191,19 +193,28 @@ function generate(k) {
   d.quoteId = pickFor(QUOTES, [focus], recentIds('quoteId', 25), rand).id;
   d.questionId = pickFor(QUESTIONS, [focus, ranked[0]], recentIds('questionId', 30), rand).id;
   d.challenges = Object.keys(CATEGORIES).map(cat => {
-    const ch = pickFor(CHALLENGES.filter(c => c.cat === cat), [focus, ranked[0], ranked[1]], avoid, rand);
+    // En la ruta del día solo entran retos que dependen de ti (no los de «cuando ocurra»)
+    const ch = pickFor(CHALLENGES.filter(c => c.cat === cat && GUIDES[c.id]?.type !== 'trigger'), [focus, ranked[0], ranked[1]], avoid, rand);
     avoid.add(ch.id);
     return { id: ch.id, done: false, feel: '' };
   });
   const ints = AREA_INTENTIONS[focus];
   d.intention = ints[Math.floor(rand() * ints.length)];
   d.knowId = nextKnow().id;
+  d.cultureId = nextCulture(k);
   return d;
+}
+
+// Siguiente píldora de cultura sin leer
+export function nextCulture(k = todayKey()) {
+  const unread = CULTURE.filter(c => !state.read?.[c.id]);
+  const list = unread.length ? unread : CULTURE;
+  return list[hash(k) % list.length].id;
 }
 
 export function day(k = todayKey()) {
   const cur = state.days[k];
-  if (cur && cur.focus) return cur;
+  if (cur && cur.focus) { if (!cur.cultureId) { cur.cultureId = nextCulture(k); save(); } return cur; }
   // Día antiguo sin personalizar: si no has empezado, lo rehacemos
   if (cur && (doneCount(cur) > 0 || (cur.practices || []).length)) {
     cur.focus = rankedAreas()[0]; cur.knowId = cur.knowId || ''; cur.knowAnswer = cur.knowAnswer ?? -1;
@@ -227,6 +238,7 @@ export function missions(d) {
       const ch = byId(CHALLENGES, c.id);
       return { id: `ch${i}`, kind: 'challenge', index: i, cat: ch.cat, title: ch.title, done: c.done, xp: XP.challenge };
     }),
+    { id: 'culture', kind: 'culture', title: 'Píldora de cultura', done: !!d.cultureDone, xp: XP.culture },
     { id: 'reflection', kind: 'reflection', title: 'Pregunta del día', done: d.reflectionDone, xp: XP.reflection },
     { id: 'evening', kind: 'evening', title: 'Examen de la noche', done: d.eveningDone, xp: XP.evening },
   ];
@@ -248,7 +260,7 @@ export function noteXP(n) {
   return XP.note + (n.daily && w >= 40 ? XP.deep : 0);
 }
 export function totalXP() {
-  return Object.values(state.days).reduce((a, d) => a + dayXP(d), 0) + state.notes.reduce((a, n) => a + noteXP(n), 0);
+  return Object.values(state.days).reduce((a, d) => a + dayXP(d), 0) + state.notes.reduce((a, n) => a + noteXP(n), 0) + (state.bonusXP || 0);
 }
 
 /* ── Niveles: para pasar del nivel L al L+1 hacen falta 75·L XP ── */
@@ -295,6 +307,9 @@ export function stats() {
 const RULES = {
   known: () => state.profile.assessed,
   known10: () => state.profile.known.length >= 10,
+  read10: () => Object.keys(state.read || {}).length >= 10,
+  read30: () => Object.keys(state.read || {}).length >= 30,
+  tools5: () => state.notes.filter(n => n.kind === 'tool').length >= 5,
   first: (s) => s.active > 0,
   perfect: (s) => s.perfect > 0,
   streak3: (s, st) => st.best >= 3,

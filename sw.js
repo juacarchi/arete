@@ -1,9 +1,9 @@
 // Service worker: permite usar Areté sin conexión.
-const CACHE = 'arete-v5';
-const ASSETS = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/icons.js', 'js/fx.js', 'js/eudaimonia.js', 'js/journal.js', 'js/guides.js', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'arete-v6';
+const ASSETS = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/icons.js', 'js/fx.js', 'js/eudaimonia.js', 'js/journal.js', 'js/guides.js', 'js/culture.js', 'js/tools.js', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -14,10 +14,12 @@ self.addEventListener('activate', e => {
 });
 
 // Red primero (para recibir mejoras), caché si no hay conexión.
+// Los archivos propios siempre se revalidan para no mezclar versiones antiguas y nuevas.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const own = new URL(e.request.url).origin === location.origin;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, own ? { cache: 'no-cache' } : undefined)
       .then(res => {
         if (res.ok && new URL(e.request.url).origin === location.origin) {
           const copy = res.clone();
