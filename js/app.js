@@ -1,0 +1,1101 @@
+import { QUOTES, CHALLENGES, QUESTIONS, PRACTICES, VIRTUES, CATEGORIES, BOOKS, INTENTIONS, XP, DAILY_GOAL, ACHIEVEMENTS, NOTE_PROMPTS } from './data.js';
+import { icon, VIRTUE_ICON, CAT_ICON } from './icons.js';
+import { JOURNAL, FOLLOWUPS, EMOTIONS, allPrompts } from './journal.js';
+import { AREAS, AREA_IDS, ASSESSMENT, LIKERT, VALUES, KNOW, CHECKIN, CHECKIN_SCALE, AREA_INTENTIONS, DOMAINS, TRENDS } from './eudaimonia.js';
+import * as S from './store.js';
+import { sfx, haptic, toast, confetti } from './fx.js';
+
+const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
+
+/* ───────────── Utilidades ───────────── */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtLong = k => fromKey(k).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+const fmtShort = ts => new Date(ts).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+function setPath(obj, path, val) {
+  const parts = path.split('.'); let o = obj;
+  for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]];
+  o[parts.at(-1)] = val;
+}
+const getPath = (obj, path) => path.split('.').reduce((o, p) => o?.[p], obj);
+
+const NODE_COLOR = { morning: 'orange', estoico: 'violet', mindful: 'green', psico: 'blue', reflection: 'rose', evening: 'indigo' };
+const NODE_ICON = { morning: 'sun', reflection: 'bulb', evening: 'moon' };
+const ARTICLE = { sabiduria: 'la', coraje: 'el', justicia: 'la', templanza: 'la' };
+const MOODS = [{ e: '😞', l: 'Muy mal' }, { e: '😕', l: 'Regular' }, { e: '😐', l: 'Normal' }, { e: '🙂', l: 'Bien' }, { e: '😄', l: 'Genial' }];
+const SHORT = { serenidad: 'Serenidad', disciplina: 'Disciplina', coraje: 'Coraje', juicio: 'Perspectiva', conexion: 'Conexión', proposito: 'Propósito', presencia: 'Presencia', autocompasion: 'Autocompasión' };
+const FEELS = [{ id: 'facil', e: '😌', l: 'Fácil' }, { id: 'costo', e: '💪', l: 'Me costó' }, { id: 'dificil', e: '🔥', l: 'Muy difícil' }];
+
+// Iconos de la barra inferior
+$$('.tab-ic').forEach(el => { el.outerHTML = icon(el.dataset.ic); });
+$('.modal-close').innerHTML = icon('close');
+
+/* ───────────── Navegación ───────────── */
+let tab = 'hoy';
+const view = $('#view');
+const views = { hoy: renderHoy, pensar: renderPensar, practicas: renderPracticas, perfil: renderPerfil };
+
+function go(t) {
+  tab = t;
+  $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  render(); window.scrollTo({ top: 0 });
+}
+function render() { renderHud(); views[tab](); }
+
+function renderHud() {
+  const lv = S.levelInfo(), st = S.streaks();
+  $('#hud').innerHTML = `
+    <button class="hud-item lvl" data-go="perfil" title="Nivel ${lv.lvl} · ${lv.title}">${icon('column')}<b>${lv.lvl}</b></button>
+    <span class="hud-item streak ${st.todayOk ? 'on' : ''}" title="Racha de días">${icon('flame')}<b>${st.cur}</b></span>
+    <span class="hud-item xp" title="Experiencia total">${icon('bolt')}<b>${S.totalXP()}</b></span>`;
+}
+
+/* ═════════════ HOY ═════════════ */
+function greeting() {
+  const h = new Date().getHours();
+  const g = h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
+  return state.name ? `${g}, ${esc(state.name)}` : g;
+}
+
+function renderHoy() {
+  const d = day(); const ms = S.missions(d); const xp = S.dayXP(d);
+  const q = byId(QUOTES, d.quoteId) || QUOTES[0];
+  const next = ms.findIndex(m => !m.done);
+  const perfect = S.isPerfect(d);
+  const goalPct = Math.min(100, Math.round(100 * xp / DAILY_GOAL));
+  const dayNum = Object.keys(state.days).filter(k => k < todayKey() && S.isActive(state.days[k])).length + 1;
+  const offsets = [0, 52, 78, 52, 0, -52, -78];
+  const hint = xp === 0 ? 'Tu primera misión te espera.' : xp < DAILY_GOAL ? `Te faltan ${DAILY_GOAL - xp} XP para tu objetivo.` : perfect ? 'Día perfecto. Descansa con la conciencia tranquila.' : 'Objetivo cumplido. ¿Vas a por el día perfecto?';
+
+  view.innerHTML = `
+    <section class="goal">
+      <div class="goal-top">
+        <div><h1>${greeting()}</h1><p class="muted">${hint}</p></div>
+        <div class="goal-ring" style="--p:${goalPct}">${icon('bolt')}</div>
+      </div>
+      <div class="goal-bar"><div class="bar"><i style="width:${goalPct}%"></i></div><span>${Math.min(xp, DAILY_GOAL)}/${DAILY_GOAL} XP</span></div>
+    </section>
+
+    <figure class="quote" data-action="quote">
+      <div class="quote-ic">${icon('quote')}</div>
+      <blockquote>${esc(q.text)}</blockquote>
+      <figcaption>${esc(q.author)} <span>· ${esc(q.src)}</span></figcaption>
+    </figure>
+
+    ${isIOS && !isStandalone && !state.hideInstall ? `
+      <div class="install-card">
+        <button class="icon-btn x" data-action="hide-install" aria-label="Ocultar">${icon('close')}</button>
+        <b>Instala Areté en tu iPhone</b>
+        <p>Toca <span class="ios-share">${icon('share')}</span> <b>Compartir</b> y después <b>«Añadir a pantalla de inicio»</b>. Funcionará como una app, a pantalla completa, y tus datos estarán más protegidos.</p>
+      </div>` : ''}
+    ${!state.profile.assessed ? `
+      <button class="cta-card c-brand" data-action="assess">${icon('compass')}<div><b>Conócete para que pueda guiarte</b><small>Test de 2 minutos. Personaliza tu camino.</small></div>${icon('chev', 'chev')}</button>`
+    : S.needsReview() ? `
+      <button class="cta-card c-violet" data-action="assess">${icon('map')}<div><b>Revisión mensual</b><small>Repite el test y mira cuánto has crecido.</small></div>${icon('chev', 'chev')}</button>` : ''}
+
+    <div class="unit c-${AREAS[d.focus].color}">
+      <div><small>Día ${dayNum} · Tu enfoque</small><h2>${AREAS[d.focus].name}</h2>
+        <p>${d.morningDone ? `«${esc(d.intention)}»` : esc(AREAS[d.focus].desc)}</p></div>
+      <span class="unit-ic">${icon(AREAS[d.focus].icon)}</span>
+    </div>
+
+    <div class="path">
+      ${ms.map((m, i) => nodeHTML(m, i === next, offsets[i % offsets.length])).join('')}
+      <div class="node-wrap" style="--x:${offsets[ms.length % offsets.length]}px">
+        <button class="node chest ${perfect ? 'done c-gold' : 'locked'}" data-action="chest" aria-label="Cofre del día perfecto">${icon('trophy')}</button>
+        <span class="node-label"><b>Día perfecto</b><small>+${XP.perfect} XP extra</small></span>
+      </div>
+    </div>`;
+}
+
+function nodeHTML(m, isNext, x) {
+  const color = m.kind === 'challenge' ? NODE_COLOR[m.cat] : NODE_COLOR[m.kind];
+  const ic = m.kind === 'challenge' ? CAT_ICON[m.cat] : NODE_ICON[m.kind];
+  const area = m.kind === 'challenge' ? S.tagsOf(day().challenges[m.index].id)[0] : '';
+  const sub = m.kind === 'challenge' ? `${CATEGORIES[m.cat]}${area ? ` · ${SHORT[area]}` : ''}` : m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : 'Repasa tu día';
+  return `
+    <div class="node-wrap" style="--x:${x}px">
+      ${isNext ? '<div class="bubble">Empezar</div>' : ''}
+      <button class="node c-${color} ${m.done ? 'done' : ''} ${isNext ? 'next' : ''}" data-action="mission" data-id="${m.id}" aria-label="${esc(m.title)}">
+        ${icon(m.done ? 'check' : ic)}
+      </button>
+      <span class="node-label"><b>${esc(m.kind === 'challenge' ? m.title : m.title)}</b><small>${sub} · +${m.xp} XP</small></span>
+    </div>`;
+}
+
+/* ═════════════ Motor de flujos (una cosa por pantalla) ═════════════ */
+let flow = null;
+
+function openFlow(cfg) {
+  flow = { i: 0, ...cfg };
+  const el = $('#flow'); el.hidden = false; el.dataset.color = cfg.color || 'brand';
+  document.body.classList.add('noscroll');
+  drawFlow(1);
+}
+function drawFlow(dir = 1) {
+  const st = flow.steps[flow.i];
+  const valid = st.valid ? st.valid() : true;
+  $('#flow').innerHTML = `
+    <header class="flow-head">
+      <button class="icon-btn" data-action="flow-close" aria-label="Cerrar">${icon('close')}</button>
+      ${flow.steps.length > 1 ? `<div class="flow-bar"><i style="width:${100 * flow.i / flow.steps.length}%"></i></div>` : '<div></div>'}
+    </header>
+    <div class="flow-body ${dir > 0 ? 'in-right' : dir < 0 ? 'in-left' : ''}">${st.html()}</div>
+    <footer class="flow-foot">
+      ${st.secondary ? `<button class="btn ghost" data-action="flow-secondary">${st.secondary.label}</button>` : ''}
+      <button class="btn3d" data-action="flow-next" ${valid ? '' : 'disabled'}>${st.cta || 'Continuar'}</button>
+    </footer>`;
+  requestAnimationFrame(() => {
+    const bar = $('.flow-bar i'); if (bar) bar.style.width = `${100 * (flow.i + (valid ? .5 : .25)) / flow.steps.length}%`;
+    const af = $('#flow [autofocus]'); if (af && dir !== 0) af.focus({ preventScroll: true });
+  });
+}
+function refreshCTA() {
+  if (!flow) return;
+  const st = flow.steps[flow.i]; const ok = st.valid ? st.valid() : true;
+  const b = $('[data-action="flow-next"]'); if (b) b.disabled = !ok;
+  const bar = $('.flow-bar i'); if (bar) bar.style.width = `${100 * (flow.i + (ok ? .5 : .25)) / flow.steps.length}%`;
+}
+function flowNext() {
+  const st = flow.steps[flow.i];
+  if (st.valid && !st.valid()) return;
+  sfx.tap(); haptic(8);
+  if (flow.i < flow.steps.length - 1) { flow.i++; drawFlow(1); }
+  else flow.onDone();
+}
+function closeFlow() {
+  stopTimer();
+  const scrollNext = flow?.celebrated;
+  flow = null; editingNote = null;
+  const el = $('#flow'); el.hidden = true; el.innerHTML = '';
+  document.body.classList.remove('noscroll');
+  render();
+  if (scrollNext && tab === 'hoy') setTimeout(() => $('.node.next')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+}
+
+/* ── Recompensas ── */
+function snapshot() { const d = day(); return { total: S.totalXP(), dayXP: S.dayXP(d), perfect: S.isPerfect(d), active: S.isActive(d) }; }
+
+function completeMission(mutate, meta) {
+  const snap = snapshot();
+  mutate(); save(true);
+  if (meta.wasDone) { toast('Cambios guardados'); closeFlow(); return; }
+  celebrate(snap, meta);
+}
+
+function celebrate(before, { title, icon: ic, color }) {
+  const d = day();
+  const after = snapshot();
+  const gained = after.total - before.total;
+  const lvB = S.levelInfo(before.total), lvA = S.levelInfo(after.total);
+  const leveled = lvA.lvl > lvB.lvl;
+  const perfectNow = after.perfect && !before.perfect;
+  const st = S.streaks();
+  const streakNow = !before.active && st.todayOk;
+  const fresh = S.checkAchievements();
+  const goalB = Math.min(100, 100 * before.dayXP / DAILY_GOAL), goalA = Math.min(100, 100 * after.dayXP / DAILY_GOAL);
+  const goalReached = before.dayXP < DAILY_GOAL && after.dayXP >= DAILY_GOAL;
+  flow.celebrated = true;
+
+  $('#flow').innerHTML = `
+    <div class="flow-body celebrate">
+      <div class="burst c-${color}">${icon(ic)}</div>
+      <h1>${title}</h1>
+      <p class="muted">${esc(praise())}</p>
+      <div class="rewards">
+        <div class="reward r-xp"><small>XP</small><b>+${gained}</b></div>
+        ${streakNow ? `<div class="reward r-flame"><small>Racha</small><b>${icon('flame')}${st.cur}</b></div>` : ''}
+        <div class="reward r-goal"><small>Hoy</small><b>${after.dayXP}</b></div>
+      </div>
+      <div class="goal-bar wide"><div class="bar"><i id="cel-goal" style="width:${goalB}%"></i></div><span>${goalReached ? '¡Objetivo diario!' : `${Math.min(after.dayXP, DAILY_GOAL)}/${DAILY_GOAL} XP`}</span></div>
+      ${perfectNow ? `<div class="banner gold">${icon('trophy')}<div><b>¡Día perfecto!</b><small>Has completado todas las misiones. +${XP.perfect} XP</small></div></div>` : ''}
+      ${leveled ? `<div class="banner brand">${icon('column')}<div><b>¡Nivel ${lvA.lvl}!</b><small>Ahora eres ${esc(lvA.title)}</small></div></div>` : ''}
+      ${fresh.map(a => `<div class="banner ach">${icon(a.icon)}<div><b>Insignia: ${esc(a.title)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}
+    </div>
+    <footer class="flow-foot"><button class="btn3d" data-action="flow-close">Continuar</button></footer>`;
+
+  requestAnimationFrame(() => requestAnimationFrame(() => { const g = $('#cel-goal'); if (g) g.style.width = `${goalA}%`; }));
+  haptic([20, 40, 20]);
+  if (leveled || perfectNow) { sfx.levelUp(); confetti(160); }
+  else { sfx.success(); if (goalReached || streakNow || fresh.length) confetti(90); }
+}
+const PRAISES = ['Cada pequeño acto construye tu carácter.', 'Así se entrena la virtud: día a día.', 'Marco Aurelio estaría orgulloso.', 'Un paso más hacia tu mejor versión.', 'La constancia vence al talento.', 'Lo importante es aparecer. Y has aparecido.'];
+const praise = () => PRAISES[Math.floor(Math.random() * PRAISES.length)];
+
+/* ── Misiones ── */
+function openMission(id) {
+  sfx.tap(); haptic(8);
+  if (id === 'morning') morningFlow();
+  else if (id === 'reflection') reflectionFlow();
+  else if (id === 'evening') eveningFlow();
+  else challengeFlow(+id.slice(2));
+}
+
+function morningFlow() {
+  const d = day(); const wasDone = d.morningDone; const q = byId(QUOTES, d.quoteId) || QUOTES[0];
+  const kq = KNOW.find(x => x.id === d.knowId);
+  openFlow({
+    target: d, color: 'orange',
+    steps: [
+      { html: () => `
+          <div class="step-center">
+            <div class="eyebrow">Pensamiento del día</div>
+            <blockquote class="big-quote">${esc(q.text)}</blockquote>
+            <p class="muted">${esc(q.author)} · ${esc(q.src)}</p>
+            <p class="step-hint">Léelo despacio. ¿Qué significa para ti hoy?</p>
+          </div>` },
+      ...(kq ? [{ html: () => `
+          <div class="eyebrow">Para conocerte mejor</div>
+          <h2 class="step-title">${esc(kq.text)}</h2>
+          <p class="step-sub">Responde con sinceridad: así ajusto tu camino.</p>
+          <div class="options">
+            ${kq.opts.map(([t], i) => `<button class="option simple ${d.knowAnswer === i ? 'on' : ''}" data-action="opt" data-key="knowAnswer" data-val="${i}" data-num="1" data-reveal="know-note"><span class="opt-txt"><b>${esc(t)}</b></span></button>`).join('')}
+            <button class="option simple ${d.knowAnswer === 99 ? 'on' : ''}" data-action="opt" data-key="knowAnswer" data-val="99" data-num="1" data-reveal="know-note"><span class="opt-txt"><b>Ninguna me encaja del todo</b></span></button>
+          </div>
+          <div class="nuance ${d.knowAnswer >= 0 ? 'open' : ''}" id="know-note">
+            <span class="nu-label">${icon('spark')} Matiza tu respuesta (opcional)</span>
+            <textarea data-fbind="knowNote" rows="2" placeholder="Depende de… / Antes era… / Me pasa más cuando…">${esc(d.knowNote || '')}</textarea>
+          </div>`,
+        valid: () => d.knowAnswer >= 0 }] : []),
+      { html: () => focusStep(d), cta: wasDone ? 'Guardar' : 'Me comprometo' },
+    ],
+    onDone: () => completeMission(() => {
+      if (!d.morningDone) {
+        d.morningDone = true; d.morningAt = Date.now();
+        if (kq && d.knowAnswer >= 0) {
+          if (d.knowAnswer !== 99) S.answerKnow(kq.id, d.knowAnswer);
+          else { const p = state.profile; p.known = [...p.known.filter(x => x !== kq.id), kq.id]; }
+          if (filled(d.knowNote)) S.addNote(d.focus, kq.text, (d.knowAnswer !== 99 ? `«${kq.opts[d.knowAnswer][0]}». ` : '') + d.knowNote);
+        }
+      }
+    }, { wasDone, title: '¡Mente preparada!', icon: 'sun', color: 'orange' }),
+  });
+}
+function focusStep(d) {
+  const A = AREAS[d.focus];
+  const vals = state.profile.values;
+  return `
+    <div class="focus-hero c-${A.color}">
+      <div class="hero-ic">${icon(A.icon)}</div>
+      <div class="eyebrow">Tu enfoque de hoy</div>
+      <h2 class="step-title">${A.name}</h2>
+    </div>
+    <div class="why"><b>Por qué hoy</b><p>${esc(S.whyFocus(d.focus))}</p></div>
+    <div class="intent-card">
+      <small>Tu intención</small>
+      <p id="intent-text">«${esc(d.intention)}»</p>
+      <button class="link" data-action="other-intent">${icon('refresh')} Proponme otra</button>
+    </div>
+    ${vals.length ? `<p class="step-hint center">Recuerda lo que valoras: <b>${vals.map(esc).join(' · ')}</b></p>` : ''}`;
+}
+
+function challengeFlow(i) {
+  const d = day(); const wasDone = d.challenges[i].done;
+  const cur = () => byId(CHALLENGES, d.challenges[i].id);
+  const color = NODE_COLOR[cur().cat];
+  openFlow({
+    target: d, color,
+    steps: [
+      { html: () => { const ch = cur(); return `
+          <div class="challenge-hero">
+            <div class="hero-ic c-${NODE_COLOR[ch.cat]}">${icon(CAT_ICON[ch.cat])}</div>
+            <div class="tags"><span class="tag">${CATEGORIES[ch.cat]}</span>${S.tagsOf(ch.id)[0] ? `<span class="tag">${SHORT[S.tagsOf(ch.id)[0]]}</span>` : ''}<span class="tag t-xp">+${XP.challenge} XP</span></div>
+            <h2 class="step-title">${esc(ch.title)}</h2>
+          </div>
+          <div class="how"><h4>Cómo hacerlo</h4><p>${esc(ch.how)}</p>${S.domainText(S.tagsOf(ch.id)[0]) ? `<p class="apply">${icon('target')} Pruébalo sobre todo con ${esc(S.domainText(S.tagsOf(ch.id)[0]))}, que es donde más lo notas.</p>` : ''}<p class="src">${esc(ch.src)}</p></div>
+          ${wasDone ? '' : `<button class="link" data-action="swap-challenge" data-i="${i}">${icon('refresh')} Cambiar por otro reto</button>`}`; },
+        cta: wasDone ? 'Ver mi registro' : '¡Lo he hecho!',
+        secondary: wasDone ? null : { label: 'Más tarde' } },
+      { html: () => { const c = d.challenges[i]; return `
+          <h2 class="step-title">¿Cómo te ha ido?</h2>
+          <div class="options grid3">
+            ${FEELS.map(f => `<button class="option center ${c.feel === f.id ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.feel" data-val="${f.id}"><span class="emoji">${f.e}</span><b>${f.l}</b></button>`).join('')}
+          </div>
+          <label class="field-label">¿Algo que quieras recordar? <span class="muted">(opcional)</span></label>
+          <textarea data-fbind="challenges.${i}.note" rows="3" placeholder="Qué aprendiste, qué sentiste…">${esc(c.note || '')}</textarea>`; },
+        valid: () => !!d.challenges[i].feel, cta: wasDone ? 'Guardar' : 'Completar' },
+    ],
+    onDone: () => completeMission(() => {
+      const c = d.challenges[i];
+      if (!c.done) S.challengeSignal(c.id, c.feel);
+      c.done = true;
+    },
+      { wasDone, title: '¡Reto cumplido!', icon: CAT_ICON[cur().cat], color }),
+  });
+}
+
+function reflectionFlow() {
+  const d = day(); const wasDone = d.reflectionDone;
+  openFlow({
+    target: d, color: 'rose',
+    steps: [{
+      html: () => { const q = byId(QUESTIONS, d.questionId) || QUESTIONS[0]; return `
+        <div class="eyebrow">Detente y piensa</div>
+        <h2 class="step-title big">${esc(q.text)}</h2>
+        ${q.lens ? `<p class="step-sub">Inspirada en ${esc(q.lens)}</p>` : ''}
+        <textarea class="tall" data-fbind="answer" autofocus placeholder="Escribe con calma. No hay respuestas correctas, solo honestas.">${esc(d.answer)}</textarea>
+        <div class="row between"><span class="muted small" id="charcount">${charHint(d.answer)}</span>
+        ${wasDone || filled(d.answer) ? '' : `<button class="link" data-action="swap-question">${icon('refresh')} Otra pregunta</button>`}</div>`; },
+      valid: () => (d.answer || '').trim().length >= 15,
+      cta: wasDone ? 'Guardar' : 'Guardar reflexión',
+    }],
+    onDone: () => completeMission(() => { d.reflectionDone = true; }, { wasDone, title: '¡Buena reflexión!', icon: 'bulb', color: 'rose' }),
+  });
+}
+const charHint = t => { const n = (t || '').trim().length; return n >= 15 ? '✓ Listo para guardar' : 'Escribe al menos una frase'; };
+
+function eveningFlow() {
+  const d = day(); const wasDone = d.eveningDone;
+  const ta = (key, title, sub, ph) => ({
+    html: () => `<div class="eyebrow">Examen de Séneca</div><h2 class="step-title">${title}</h2><p class="step-sub">${sub}</p>
+      <textarea class="tall" data-fbind="${key}" autofocus placeholder="${ph}">${esc(getPath(d, key))}</textarea>`,
+    valid: () => filled(getPath(d, key)),
+  });
+  openFlow({
+    target: d, color: 'indigo',
+    steps: [
+      ta('review.bien', '¿Qué has hecho bien hoy?', 'Empieza por reconocer tus aciertos, por pequeños que sean.', 'Hoy he…'),
+      ta('review.mal', '¿Qué podrías haber hecho mejor?', 'Sin castigarte, como un juez justo y benévolo. ¿Qué harás distinto mañana?', 'Podría haber… Mañana voy a…'),
+      { html: () => `<div class="focus-mini c-${AREAS[d.focus].color}">${icon(AREAS[d.focus].icon)}<span>Tu enfoque de hoy: <b>${AREAS[d.focus].name}</b></span></div>
+          <h2 class="step-title">${CHECKIN[d.focus]}</h2>
+          <div class="options">${CHECKIN_SCALE.map((l, i) => `<button class="option simple ${d.checkin === i + 1 ? 'on' : ''}" data-action="opt" data-key="checkin" data-val="${i + 1}" data-num="1" data-auto="1"><span class="scale-dot s${i + 1}"></span><span class="opt-txt"><b>${l}</b></span></button>`).join('')}</div>`,
+        valid: () => d.checkin > 0 },
+      ta('gratitude', '¿Por qué estás agradecido hoy?', 'Una persona, un momento, algo sencillo.', 'Agradezco…'),
+      { html: () => `<h2 class="step-title">¿Cómo ha sido tu día?</h2>
+          <div class="moods">${MOODS.map((m, i) => `<button class="mood ${d.mood === i + 1 ? 'on' : ''}" data-action="opt" data-key="mood" data-val="${i + 1}" data-num="1"><span>${m.e}</span><small>${m.l}</small></button>`).join('')}</div>`,
+        valid: () => d.mood > 0, cta: wasDone ? 'Guardar' : 'Terminar el día' },
+    ],
+    onDone: () => completeMission(() => { if (!d.eveningDone && d.checkin) S.checkin(d.focus, d.checkin); d.eveningDone = true; }, { wasDone, title: '¡Día cerrado!', icon: 'moon', color: 'indigo' }),
+  });
+}
+
+/* ═════════════ PENSAR · Diario interior ═════════════ */
+let thinkTab = 'notas', jq = '', nq = '', editingNote = null, followIdx = 0;
+const PROMPTS = allPrompts();
+const promptById = id => PROMPTS.find(p => p.id === id);
+const answeredIds = () => new Set(state.notes.filter(n => n.promptId && filled(n.body)).map(n => n.promptId));
+const words = t => (t || '').trim().split(/\s+/).filter(Boolean).length;
+
+// La pregunta del diario de hoy se fija al abrirla por primera vez
+function dailyPrompt() {
+  const d = day();
+  if (!d.journalId || !promptById(d.journalId)) {
+    const done = answeredIds();
+    const pool = PROMPTS.filter(p => !done.has(p.id));
+    const list = pool.length ? pool : PROMPTS;
+    let h = 0; for (const c of todayKey()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    d.journalId = list[h % list.length].id; save();
+  }
+  return promptById(d.journalId);
+}
+const todaysDailyNote = () => state.notes.find(n => n.daily === todayKey() && filled(n.body));
+
+function renderPensar() {
+  view.innerHTML = `
+    <section class="page-head"><h1>Pensar</h1><p class="muted">Tú y el papel. Un espacio para mirarte por dentro.</p></section>
+    <div class="seg">
+      <button class="${thinkTab === 'notas' ? 'on' : ''}" data-action="think-tab" data-t="notas">Diario</button>
+      <button class="${thinkTab === 'reflexiones' ? 'on' : ''}" data-action="think-tab" data-t="reflexiones">Mis días</button>
+    </div>
+    <div id="think"></div>`;
+  thinkTab === 'notas' ? renderNotes() : renderReflections();
+}
+
+function renderNotes() {
+  const p = dailyPrompt();
+  const written = todaysDailyNote();
+  const done = answeredIds();
+  $('#think').innerHTML = `
+    <section class="paper-card">
+      <div class="row between"><span class="eyebrow">Tu pregunta de hoy</span><span class="theme-pill c-${p.theme.color}">${p.theme.theme}</span></div>
+      <p class="paper-q">${esc(p.text)}</p>
+      ${written
+        ? `<button class="btn full" data-action="open-note" data-id="${written.id}">${icon('check')} Escrita hoy · ${words(written.body)} palabras · Releer</button>`
+        : `<button class="btn3d full" data-action="write-daily">${icon('pen')} Escribir</button>
+           <p class="muted small center" style="margin-top:8px">Escribe al menos 40 palabras: +${XP.note + XP.deep} XP</p>`}
+    </section>
+
+    <div class="duo">
+      <button class="big-tile c-violet" data-action="surprise">${icon('spark')}<b>Sorpréndeme</b><small>Una pregunta al azar</small></button>
+      <button class="big-tile c-brand" data-action="new-note">${icon('pen')}<b>Nota libre</b><small>Escribe lo que quieras</small></button>
+    </div>
+
+    <h3 class="sec">Explorar por temas</h3>
+    <div class="themes">
+      ${JOURNAL.map(t => { const n = t.items.filter((_, i) => done.has(`${t.id}-${i}`)).length; return `
+        <button class="theme c-${t.color}" data-action="theme" data-id="${t.id}">
+          ${icon(t.icon)}<b>${t.theme}</b><small>${n}/${t.items.length} exploradas</small>
+          <i class="theme-bar"><i style="width:${100 * n / t.items.length}%"></i></i>
+        </button>`; }).join('')}
+    </div>
+
+    <h3 class="sec">Mis escritos ${state.notes.length ? `<span class="count">${state.notes.length}</span>` : ''}</h3>
+    ${state.notes.length > 4 ? `<label class="search">${icon('search')}<input type="search" id="nsearch" placeholder="Buscar en tu diario" value="${esc(nq)}"></label>` : ''}
+    <div id="nlist"></div>`;
+  renderNoteList();
+}
+
+function renderNoteList() {
+  const ql = nq.trim().toLowerCase();
+  const notes = [...state.notes].filter(n => !ql || [n.title, n.prompt, n.body, ...(n.emotions || [])].join(' ').toLowerCase().includes(ql)).sort((a, b) => b.updated - a.updated);
+  const el = $('#nlist'); if (!el) return;
+  el.innerHTML = notes.length ? `<div class="notes">${notes.map(n => `
+      <button class="note-card" data-action="open-note" data-id="${n.id}">
+        ${n.prompt ? `<span class="nc-prompt">${esc(n.prompt)}</span>` : `<b>${esc(n.title || 'Nota libre')}</b>`}
+        <p>${esc((n.body || '').slice(0, 160)) || '<span class="muted">Vacía</span>'}</p>
+        <span class="nc-meta"><small>${fmtShort(n.updated)} · ${words(n.body)} palabras</small>${(n.emotions || []).slice(0, 3).map(e => `<span class="emo-pill">${esc(e)}</span>`).join('')}</span>
+      </button>`).join('')}</div>`
+    : `<div class="empty">${icon('pen')}<p>${ql ? 'Nada coincide con tu búsqueda.' : 'Aquí aparecerán tus escritos.<br>Escribir es pensar dos veces.'}</p></div>`;
+}
+
+function newNote({ prompt = null, daily = false } = {}) {
+  const n = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    title: '', body: '', emotions: [], created: Date.now(), updated: Date.now(), fresh: true,
+    ...(prompt ? { prompt: prompt.text, promptId: prompt.id, theme: prompt.theme.id } : {}),
+    ...(daily ? { daily: todayKey() } : {}),
+  };
+  state.notes.push(n); save(true);
+  openNote(n.id);
+}
+
+function openNote(id) {
+  const n = state.notes.find(x => x.id === id); if (!n) return;
+  editingNote = n; followIdx = Math.floor(Math.random() * FOLLOWUPS.length);
+  const theme = JOURNAL.find(t => t.id === n.theme);
+  const el = $('#flow'); el.hidden = false; el.dataset.color = theme?.color || 'brand';
+  document.body.classList.add('noscroll');
+  el.innerHTML = `
+    <header class="flow-head note-head">
+      <button class="icon-btn" data-action="note-close" aria-label="Volver">${icon('back')}</button>
+      <span class="saved" id="note-saved">Guardado</span>
+      <button class="icon-btn" data-action="note-delete" aria-label="Borrar">${icon('trash')}</button>
+    </header>
+    <div class="note-editor paper">
+      <p class="paper-date">${new Date(n.created).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+      ${n.prompt
+        ? `${theme ? `<span class="theme-pill c-${theme.color}">${theme.theme}</span>` : ''}<h2 class="paper-prompt">${esc(n.prompt)}</h2>`
+        : `<textarea class="note-title" data-nbind="title" rows="1" placeholder="Título (opcional)">${esc(n.title)}</textarea>`}
+      <div class="followup" id="followup" hidden></div>
+      <textarea class="note-body" data-nbind="body" placeholder="${n.prompt ? 'Escribe sin filtro. Nadie más va a leer esto.' : 'Escribe libremente…'}">${esc(n.body)}</textarea>
+      <div class="emo-box">
+        <span class="eyebrow">¿Qué emoción hay detrás?</span>
+        <div class="emo-grid">${EMOTIONS.map(e => `<button class="chip ${(n.emotions || []).includes(e) ? 'on' : ''}" data-action="emotion" data-e="${e}">${e}</button>`).join('')}</div>
+      </div>
+    </div>
+    <footer class="note-foot">
+      <button class="btn small-btn" data-action="followup">${icon('bulb')} Profundiza</button>
+      <span class="muted small" id="wcount">${words(n.body)} palabras</span>
+    </footer>`;
+  growTitle(); growBody();
+  setTimeout(() => (n.prompt || n.title ? $('.note-body') : $('.note-title'))?.focus({ preventScroll: true }), 80);
+}
+function growTitle() { const t = $('.note-title'); if (t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; } }
+function growBody() { const t = $('.note-body'); if (t) { t.style.height = 'auto'; t.style.height = `${Math.max(260, t.scrollHeight)}px`; } }
+
+function closeNote() {
+  const n = editingNote;
+  if (n) {
+    if (!filled(n.title) && !filled(n.body)) state.notes = state.notes.filter(x => x !== n);
+    else if (n.fresh) {
+      delete n.fresh; sfx.success();
+      const xp = S.noteXP(n);
+      toast(xp > XP.note ? `Escritura profunda · +${xp} XP` : `Guardado en tu diario · +${xp} XP`);
+      if (xp > XP.note) confetti(70);
+      S.checkAchievements().forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 1800));
+    }
+    save(true);
+  }
+  closeFlow();
+}
+
+function surprise(animate = true) {
+  const done = answeredIds();
+  const pool = PROMPTS.filter(p => !done.has(p.id));
+  const list = pool.length ? pool : PROMPTS;
+  const final = list[Math.floor(Math.random() * list.length)];
+  const html = p => `
+    <div class="surprise">
+      <span class="theme-pill c-${p.theme.color}">${icon(p.theme.icon)} ${p.theme.theme}</span>
+      <p class="paper-q" id="sp-text">${esc(p.text)}</p>
+    </div>`;
+  openModal(`${html(final)}
+    <div class="sheet-actions">
+      <button class="btn3d" data-action="write-prompt" data-pid="${final.id}">${icon('pen')} Escribir sobre esto</button>
+      <button class="btn" data-action="surprise">${icon('refresh')} Otra pregunta</button>
+    </div>`);
+  if (!animate) return;
+  let k = 0; const el = $('#sp-text'); el.classList.add('spinning');
+  const iv = setInterval(() => {
+    if (++k > 7) { clearInterval(iv); el.textContent = final.text; el.classList.remove('spinning'); sfx.tap(); return; }
+    el.textContent = list[Math.floor(Math.random() * list.length)].text;
+  }, 70);
+}
+
+function openTheme(id) {
+  const t = JOURNAL.find(x => x.id === id); const done = answeredIds();
+  openModal(`
+    <span class="theme-pill c-${t.color}">${icon(t.icon)} ${t.theme}</span>
+    <h2 style="margin-top:10px">Elige una pregunta</h2>
+    <div class="options" style="margin-top:14px">
+      ${t.items.map((q, i) => { const pid = `${t.id}-${i}`; const ok = done.has(pid); return `
+        <button class="option simple ${ok ? 'is-done' : ''}" data-action="write-prompt" data-pid="${pid}">
+          <span class="opt-txt"><b>${esc(q)}</b>${ok ? '<small>✓ Ya escribiste sobre esto · puedes volver</small>' : ''}</span>${icon('chev', 'chev')}
+        </button>`; }).join('')}
+    </div>`);
+}
+
+function renderReflections() {
+  const ql = jq.trim().toLowerCase();
+  const keys = Object.keys(state.days).filter(k => {
+    const d = state.days[k]; if (!hasWriting(d)) return false;
+    return !ql || dayText(d).includes(ql);
+  }).sort().reverse();
+  $('#think').innerHTML = `
+    <label class="search">${icon('search')}<input type="search" id="jsearch" placeholder="Buscar en tus reflexiones" value="${esc(jq)}"></label>
+    <div id="jlist">${keys.length ? keys.map(entryHTML).join('') : `<div class="empty">${icon('bulb')}<p>${ql ? 'Nada coincide con tu búsqueda.' : 'Tus respuestas a las preguntas del día y tus exámenes de la noche aparecerán aquí.'}</p></div>`}</div>`;
+}
+const hasWriting = d => filled(d.answer) || filled(d.intention) || filled(d.review.bien) || filled(d.review.mal) || d.challenges.some(c => filled(c.note));
+function dayText(d) {
+  return [d.intention, byId(QUESTIONS, d.questionId)?.text, d.answer, d.review.bien, d.review.mal, d.review.mejorar, d.gratitude, ...d.challenges.map(c => c.note), ...Object.values(d.practiceNotes || {})].join(' ').toLowerCase();
+}
+function entryHTML(k) {
+  const d = state.days[k]; const q = byId(QUESTIONS, d.questionId);
+  const block = (label, txt, cls = '') => filled(txt) ? `<div class="e-block ${cls}"><small>${esc(label)}</small><p>${esc(txt)}</p></div>` : '';
+  return `
+    <article class="entry">
+      <header><h3>${fmtLong(k)}</h3>${d.mood ? `<span class="e-mood" title="${MOODS[d.mood - 1].l}">${MOODS[d.mood - 1].e}</span>` : ''}</header>
+      ${d.virtue && filled(d.intention) ? `<div class="e-intent v-${d.virtue}">${icon(VIRTUE_ICON[d.virtue])}<span>${esc(d.intention)}</span></div>` : ''}
+      ${block(q?.text || 'Pregunta', d.answer, 'e-q')}
+      ${d.challenges.filter(c => c.done).map(c => block(`Reto · ${byId(CHALLENGES, c.id)?.title || ''}`, c.note || (FEELS.find(f => f.id === c.feel)?.l ?? 'Completado'))).join('')}
+      ${block('Lo que hice bien', d.review.bien)}
+      ${block('Lo que podría mejorar', d.review.mal)}
+      ${block('Mañana', d.review.mejorar)}
+      ${block('Gratitud', d.gratitude)}
+      ${Object.entries(d.practiceNotes || {}).map(([id, t]) => block(byId(PRACTICES, id)?.title || 'Práctica', t)).join('')}
+    </article>`;
+}
+
+/* ═════════════ PRÁCTICAS ═════════════ */
+let pfilter = 'all';
+function renderPracticas() {
+  const d = day();
+  const list = PRACTICES.filter(p => pfilter === 'all' || p.cat === pfilter);
+  view.innerHTML = `
+    <section class="page-head"><h1>Prácticas</h1><p class="muted">Ejercicios guiados para cuando los necesites. +${XP.practice} XP cada una.</p></section>
+    <div class="chips">
+      ${[['all', 'Todas'], ...Object.entries(CATEGORIES)].map(([id, n]) => `<button class="chip ${pfilter === id ? 'on' : ''}" data-action="pfilter" data-f="${id}">${n}</button>`).join('')}
+    </div>
+    <div class="practices">
+      ${list.map(p => { const done = d.practices.includes(p.id); return `
+        <button class="practice ${done ? 'is-done' : ''}" data-action="open-practice" data-id="${p.id}">
+          <span class="p-ic c-${NODE_COLOR[p.cat]}">${icon(done ? 'check' : p.breath ? 'wave' : p.minutes ? 'timer' : 'pen')}</span>
+          <span class="p-txt"><b>${esc(p.title)}</b><small>${p.minutes ? `${p.minutes} min` : 'Escritura'} · ${CATEGORIES[p.cat]}</small></span>
+          ${icon('chev', 'chev')}
+        </button>`; }).join('')}
+    </div>
+    <h3 class="sec">Biblioteca recomendada</h3>
+    <div class="books">
+      ${BOOKS.filter(b => pfilter === 'all' || b.cat === pfilter).map(b => `
+        <div class="book"><span class="b-spine c-${NODE_COLOR[b.cat]}"></span><div><b>${esc(b.title)}</b><small>${esc(b.author)}</small><p>${esc(b.why)}</p></div></div>`).join('')}
+    </div>`;
+}
+
+function openModal(html) { $('#modal-body').innerHTML = html; $('#modal').hidden = false; }
+function closeModal() { stopTimer(); $('#modal').hidden = true; if (tab === 'practicas') renderPracticas(); }
+
+function openPractice(id) {
+  const p = byId(PRACTICES, id); if (!p) return;
+  const d = day(); const done = d.practices.includes(id);
+  openModal(`
+    <span class="p-ic big c-${NODE_COLOR[p.cat]}">${icon(p.breath ? 'wave' : p.minutes ? 'timer' : 'pen')}</span>
+    <h2>${esc(p.title)}</h2>
+    <p class="muted">${esc(p.intro)}</p>
+    <ol class="steps">${p.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+    <p class="src">${esc(p.src)}</p>
+    ${p.journal ? `<label class="field-label">Tu reflexión</label><textarea data-pnote="${p.id}" rows="4" placeholder="Escribe aquí…">${esc(d.practiceNotes?.[id] || '')}</textarea>` : ''}
+    <div class="sheet-actions">
+      ${p.minutes ? `<button class="btn3d" data-action="start-timer" data-id="${p.id}">${icon('timer')} Empezar · ${p.minutes} min</button>` : ''}
+      <button class="${p.minutes ? 'btn' : 'btn3d'}" data-action="mark-practice" data-id="${p.id}" ${done ? 'disabled' : ''}>${done ? '✓ Hecha hoy' : 'Marcar como hecha'}</button>
+    </div>`);
+}
+function markPractice(id) {
+  const d = day(); if (d.practices.includes(id)) return;
+  const lvB = S.levelInfo().lvl;
+  d.practices.push(id); save(true);
+  sfx.success(); haptic(20);
+  toast(`Práctica completada · +${XP.practice} XP`);
+  if (S.levelInfo().lvl > lvB) { confetti(); setTimeout(() => toast(`¡Nivel ${S.levelInfo().lvl}: ${S.levelInfo().title}!`), 1500); }
+  S.checkAchievements().forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 2800));
+  renderHud();
+}
+
+/* ── Temporizador ── */
+let timer = null;
+function startTimer(id) {
+  const p = byId(PRACTICES, id); if (!p) return;
+  stopTimer();
+  const total = p.minutes * 60;
+  const phases = p.breath ? [['Inhala', p.breath[0], 1], ['Sostén', p.breath[1], 1], ['Exhala', p.breath[2], .55], ['Sostén', p.breath[3], .55]].filter(x => x[1] > 0) : null;
+  const cycle = phases ? phases.reduce((a, x) => a + x[1], 0) : 0;
+  timer = { left: total, running: true, last: -1 };
+  $('#modal-body').innerHTML = `
+    <h2>${esc(p.title)}</h2>
+    <div class="timer">
+      <div class="breath-wrap"><div class="breath ${phases ? '' : 'idle'}" id="breath"></div></div>
+      <div class="t-phase" id="tphase">${phases ? '' : 'Respira. Vuelve al presente.'}</div>
+      <div class="t-time" id="ttime"></div>
+    </div>
+    <div class="sheet-actions"><button class="btn" data-action="pause-timer">Pausa</button><button class="btn" data-action="close-modal">Terminar</button></div>`;
+  const tick = () => {
+    if (!timer) return;
+    $('#ttime').textContent = `${Math.floor(timer.left / 60)}:${String(timer.left % 60).padStart(2, '0')}`;
+    if (phases) {
+      let t = (total - timer.left) % cycle, idx = 0;
+      while (t >= phases[idx][1]) { t -= phases[idx][1]; idx++; }
+      const [label, secs, scale] = phases[idx];
+      $('#tphase').textContent = `${label} · ${secs - t}`;
+      if (idx !== timer.last) { const b = $('#breath'); b.style.transitionDuration = `${secs}s`; b.style.transform = `scale(${scale})`; timer.last = idx; }
+    }
+    if (timer.left <= 0) {
+      stopTimer(); sfx.bell(); markPractice(p.id);
+      $('#modal-body').innerHTML = `<div class="celebrate small"><div class="burst c-green">${icon('check')}</div><h2>Práctica completada</h2><p class="muted">Lleva esta calma contigo al resto del día.</p></div><div class="sheet-actions"><button class="btn3d" data-action="close-modal">Continuar</button></div>`;
+      return;
+    }
+    if (timer.running) timer.left--;
+  };
+  tick(); timer.iv = setInterval(tick, 1000);
+}
+function stopTimer() { if (timer) { clearInterval(timer.iv); timer = null; } }
+
+/* ═════════════ PERFIL ═════════════ */
+function renderPerfil() {
+  const lv = S.levelInfo(), st = S.streaks(), s = S.stats(), xp = S.totalXP();
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today); d.setDate(today.getDate() - 6 + i);
+    const r = state.days[keyOf(d)];
+    return { lbl: d.toLocaleDateString('es-ES', { weekday: 'narrow' }), on: r && S.isActive(r), perfect: r && S.isPerfect(r), today: i === 6 };
+  });
+  view.innerHTML = `
+    <section class="profile">
+      <div class="avatar">${esc((state.name || 'A').charAt(0).toUpperCase())}</div>
+      <div><h1>${esc(state.name || 'Tu perfil')}</h1><p class="muted">Nivel ${lv.lvl} · ${esc(lv.title)}</p></div>
+    </section>
+
+    <section class="card level-card">
+      <div class="row between"><b>Nivel ${lv.lvl}</b><span class="muted small">${lv.into}/${lv.need} XP</span><b>Nivel ${lv.lvl + 1}</b></div>
+      <div class="bar thick"><i style="width:${Math.round(lv.pct * 100)}%"></i></div>
+    </section>
+
+    <h3 class="sec">Tu mapa de eudaimonía</h3>
+    <section class="card map-card">
+      ${state.profile.assessed ? `
+        <div class="radar-wrap small">${radarSVG(state.profile.scores, state.profile.history.length > 1 ? state.profile.history.at(-2).scores : null)}</div>
+        <div class="index"><b>${S.eudaimonia()}</b><span>Índice de eudaimonía · se ajusta con cada respuesta</span></div>
+        <div class="area-list">${S.rankedAreas().reverse().map(a => `
+          <div class="vrow"><span class="opt-ic c-${AREAS[a].color}">${icon(AREAS[a].icon)}</span>
+            <div><div class="row between"><b>${AREAS[a].name}</b><span class="muted small">${S.score(a)}</span></div>
+            <div class="bar"><i class="c-${AREAS[a].color}" style="width:${S.score(a)}%"></i></div></div></div>`).join('')}</div>
+        <div class="row wrap" style="margin-top:14px"><button class="btn" data-action="show-map">${icon('map')} Ver análisis</button><button class="btn" data-action="assess">${icon('refresh')} Repetir test</button></div>`
+      : `<p class="muted">Haz el test para descubrir tus fortalezas y tus áreas de crecimiento.</p><button class="btn3d full" style="margin-top:12px" data-action="assess">${icon('compass')} Hacer el test</button>`}
+    </section>
+
+    <section class="card">
+      <div class="row between"><h3>Esta semana</h3><span class="streak-big ${st.todayOk ? 'on' : ''}">${icon('flame')} ${st.cur} ${st.cur === 1 ? 'día' : 'días'}</span></div>
+      <div class="week">${week.map(w => `<div class="wd ${w.on ? 'on' : ''} ${w.perfect ? 'perfect' : ''} ${w.today ? 'today' : ''}"><span>${w.on ? icon(w.perfect ? 'trophy' : 'flame') : ''}</span><small>${w.lbl}</small></div>`).join('')}</div>
+      ${!st.todayOk ? '<p class="muted small" style="margin-top:10px">Completa una misión hoy para mantener tu racha.</p>' : ''}
+    </section>
+
+    <h3 class="sec">Estadísticas</h3>
+    <div class="stats">
+      ${statTile('flame', 'orange', st.best, 'Mejor racha')}
+      ${statTile('bolt', 'gold', xp, 'XP total')}
+      ${statTile('trophy', 'violet', s.perfect, 'Días perfectos')}
+      ${statTile('target', 'green', s.challenges, 'Retos cumplidos')}
+      ${statTile('bulb', 'rose', s.reflections, 'Reflexiones')}
+      ${statTile('lotus', 'blue', s.practices, 'Prácticas')}
+    </div>
+
+    <h3 class="sec">Insignias <span class="count">${Object.keys(state.achievements).length}/${ACHIEVEMENTS.length}</span></h3>
+    <div class="badges">
+      ${ACHIEVEMENTS.map(a => { const got = state.achievements[a.id]; return `
+        <button class="badge ${got ? 'got' : ''}" data-action="badge" data-id="${a.id}">
+          <span>${icon(got ? a.icon : 'lock')}</span><small>${esc(a.title)}</small>
+        </button>`; }).join('')}
+    </div>
+
+    ${filled(state.profile.dream) || state.profile.values.length ? `
+    <h3 class="sec">Lo que te mueve</h3>
+    <section class="card">
+      ${state.profile.values.length ? `<div class="value-grid static">${state.profile.values.map(v => `<span class="chip on">${esc(v)}</span>`).join('')}</div>` : ''}
+      ${filled(state.profile.dream) ? `<p class="dream">«${esc(state.profile.dream)}»</p><small class="muted">Lo que quieres que cambie este año</small>` : ''}
+    </section>` : ''}
+
+    ${state.profile.notes.length ? `
+    <h3 class="sec">Lo que me has contado <span class="count">${state.profile.notes.length}</span></h3>
+    <section class="card told">
+      ${state.profile.notes.slice(-8).reverse().map(n => `<div class="told-item"><small>${esc(n.about)}</small><p>${esc(n.text)}</p><span class="theme-pill c-${AREAS[n.area]?.color || 'brand'}">${SHORT[n.area] || ''}</span></div>`).join('')}
+    </section>` : ''}
+
+    <h3 class="sec">Ajustes</h3>
+    <section class="card settings">
+      <label class="field-label" for="name-input">Tu nombre</label>
+      <input type="text" id="name-input" value="${esc(state.name)}" placeholder="¿Cómo quieres que te llame?">
+      <label class="switch-row"><span>Sonidos</span><input type="checkbox" id="sound-toggle" ${state.sound ? 'checked' : ''}><i></i></label>
+      <div class="row wrap" style="margin-top:14px">
+        <button class="btn" data-action="export">Exportar copia</button>
+        <button class="btn" data-action="import">Importar copia</button>
+        <button class="btn danger" data-action="reset">Borrar todo</button>
+      </div>
+      <p class="muted small" style="margin-top:10px">Tus datos se guardan solo en este dispositivo. ${state.lastBackup ? `Última copia: ${fmtShort(state.lastBackup)}.` : '<b>Aún no has hecho ninguna copia.</b>'} En el iPhone puedes guardarla en Archivos o iCloud.</p>
+      <input type="file" id="import-file" accept="application/json" hidden>
+    </section>`;
+}
+const statTile = (ic, c, n, l) => `<div class="stat"><span class="s-ic c-${c}">${icon(ic)}</span><div><b>${n}</b><small>${l}</small></div></div>`;
+
+/* ═════════════ Bienvenida y test ═════════════ */
+function likertSteps() {
+  return ASSESSMENT.map((it, i) => ({
+    html: () => { const nu = flow.nu; const ans = flow.answers[i]; return `
+      <div class="eyebrow">Pregunta ${i + 1} de ${ASSESSMENT.length}</div>
+      <h2 class="step-title">${esc(it.text)}</h2>
+      <div class="options likert">
+        ${LIKERT.map((l, v) => `<button class="option simple ${ans === v + 1 ? 'on' : ''}" data-action="likert" data-i="${i}" data-v="${v + 1}"><span class="scale-dot s${v + 1}"></span><span class="opt-txt"><b>${l}</b></span></button>`).join('')}
+      </div>
+      <div class="nuance ${ans ? 'open' : ''}" id="nuance">
+        <div class="nu-head">${icon('spark')} Matices <small>opcional, pero me ayuda a entenderte</small></div>
+        <span class="nu-label">Comparado con hace un tiempo…</span>
+        <div class="seg3">${TRENDS.map(([k, l]) => `<button class="${nu.trend[i] === k ? 'on' : ''}" data-action="nu-trend" data-i="${i}" data-v="${k}">${l}</button>`).join('')}</div>
+        <span class="nu-label">¿Dónde te pasa más?</span>
+        <div class="dom-grid">${DOMAINS.map(d => `<button class="chip ${(nu.domains[i] || []).includes(d) ? 'on' : ''}" data-action="nu-dom" data-i="${i}" data-v="${d}">${d}</button>`).join('')}</div>
+        <textarea class="nu-note" data-nu-note="${i}" rows="2" placeholder="Cuéntamelo con tus palabras…">${esc(nu.notes[i] || '')}</textarea>
+      </div>`; },
+    valid: () => !!flow.answers[i],
+  }));
+}
+const introStep = (review) => ({
+  html: () => `
+    <div class="eyebrow">${review ? 'Revisión' : 'Vamos a conocerte'}</div>
+    <h2 class="step-title">${review ? 'Veamos cuánto has crecido' : 'Para guiarte, necesito conocerte'}</h2>
+    <p class="step-sub">Los griegos llamaban <b>eudaimonía</b> a la vida plena, la que surge de vivir con virtud. Voy a medir 8 áreas que la sostienen. Son ${ASSESSMENT.length} frases rápidas; no hay respuestas buenas ni malas.</p>
+    <div class="area-grid">${AREA_IDS.map(a => `<div class="area-chip c-${AREAS[a].color}">${icon(AREAS[a].icon)}<span>${SHORT[a]}</span></div>`).join('')}</div>`,
+  cta: 'Empezar',
+});
+
+function onboarding() {
+  openFlow({
+    target: state, color: 'brand', answers: [], nu: { trend: [], domains: [], notes: [] },
+    steps: [
+      { html: () => `<div class="step-center welcome">
+          <div class="logo-big">${icon('column')}</div>
+          <h1>Areté</h1>
+          <p class="lead">Tu guía para llegar a ser la mejor versión de ti.</p>
+          <p class="muted">En griego, <em>areté</em> significa excelencia. Te acompañaré cada día con retos, preguntas y prácticas pensados para ti.</p></div>`, cta: 'Empezar' },
+      { html: () => `<h2 class="step-title">¿Cómo te llamas?</h2>
+          <input type="text" class="big-input" data-fbind="name" autofocus placeholder="Tu nombre" value="${esc(state.name)}" maxlength="30">` },
+      introStep(false),
+      ...likertSteps(),
+      { html: () => `<div class="eyebrow">Casi listo</div><h2 class="step-title">¿Qué es lo que más valoras?</h2>
+          <p class="step-sub">Elige hasta tres. Te los recordaré cuando más falta te hagan.</p>
+          <div class="value-grid">${VALUES.map(v => `<button class="chip ${state.profile.values.includes(v) ? 'on' : ''}" data-action="value" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`,
+        valid: () => state.profile.values.length > 0 },
+      { html: () => `<div class="eyebrow">Último paso</div><h2 class="step-title">Si dentro de un año tu vida fuera mejor, ¿qué habría cambiado?</h2>
+          <p class="step-sub">Opcional, pero muy valioso. Escríbelo con tus palabras.</p>
+          <textarea class="tall" data-fbind="profile.dream" autofocus placeholder="Me gustaría…">${esc(state.profile.dream)}</textarea>`,
+        cta: 'Ver mi mapa' },
+    ],
+    onDone: () => {
+      state.name = (state.name || '').trim(); state.onboarded = true;
+      S.setAssessment(flow.answers, flow.nu); S.replanToday(); S.checkAchievements();
+      showResults(null, true);
+    },
+  });
+}
+
+function assessmentFlow() {
+  const prev = state.profile.assessed ? { ...state.profile.scores } : null;
+  openFlow({
+    target: state, color: 'brand', answers: [], nu: { trend: [], domains: [], notes: [] },
+    steps: [introStep(!!prev), ...likertSteps()],
+    onDone: () => {
+      S.setAssessment(flow.answers, flow.nu); S.replanToday();
+      const fresh = S.checkAchievements();
+      showResults(prev, false);
+      fresh.forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 1200));
+    },
+  });
+}
+
+function showResults(prev, first, quiet) {
+  openFlow({
+    target: state, color: 'brand',
+    steps: [{ html: () => resultsHTML(prev), cta: first ? 'Empezar mi camino' : 'Cerrar' }],
+    onDone: () => { flow.celebrated = first; closeFlow(); },
+  });
+  if (!quiet) { sfx.levelUp(); confetti(110); }
+}
+
+function resultsHTML(prev) {
+  const ranked = S.rankedAreas();
+  const idx = S.eudaimonia();
+  const prevIdx = prev ? Math.round(AREA_IDS.reduce((s, a) => s + (prev[a] ?? 50), 0) / AREA_IDS.length) : null;
+  const tr = state.profile.trends || {};
+  const card = (a, txt) => `<div class="area-card c-${AREAS[a].color}"><span class="opt-ic">${icon(AREAS[a].icon)}</span><div><b>${AREAS[a].name} <span class="muted">${S.score(a)}</span>${tr[a] === 'mejor' ? ' <span class="trend up">↗ a mejor</span>' : tr[a] === 'peor' ? ' <span class="trend down">↘ a peor</span>' : ''}</b><small>${esc(txt)}${S.domainText(a) ? ` Sobre todo con ${esc(S.domainText(a))}.` : ''}</small></div></div>`;
+  const sens = S.sensitiveDomains();
+  return `
+    <div class="results">
+      <div class="eyebrow center">Tu mapa de eudaimonía</div>
+      <h2 class="step-title center">${state.name ? `${esc(state.name)}, así` : 'Así'} te veo hoy</h2>
+      <div class="radar-wrap">${radarSVG(state.profile.scores, prev)}</div>
+      <div class="index"><b>${idx}</b><span>Índice de eudaimonía${prevIdx != null ? ` · <em class="${idx >= prevIdx ? 'up' : 'down'}">${idx >= prevIdx ? '+' : ''}${idx - prevIdx}</em> desde la última vez` : ' (de 100)'}</span></div>
+      <h3 class="sec">Tus fortalezas</h3>
+      ${ranked.slice(-2).reverse().map(a => card(a, AREAS[a].high)).join('')}
+      <h3 class="sec">Dónde vas a crecer</h3>
+      ${ranked.slice(0, 3).map(a => card(a, AREAS[a].low)).join('')}
+      ${sens.length ? `<h3 class="sec">Donde más te afectan las cosas</h3><div class="value-grid static">${sens.slice(0, 4).map((d, i) => `<span class="chip ${i === 0 ? 'on' : ''}">${esc(d)}</span>`).join('')}</div>` : ''}
+      <div class="plan-box">${icon('compass')}<p><b>Tu plan</b><br>Cada día te propondré un enfoque, tres retos y una pregunta pensados para ti, sobre todo en <b>${ranked.slice(0, 3).map(a => SHORT[a].toLowerCase()).join(', ')}</b>. Con cada respuesta te conoceré mejor y ajustaré el camino.</p></div>
+      ${prev ? `<h3 class="sec">Cambios desde la última vez</h3>${AREA_IDS.map(a => { const dv = S.score(a) - (prev[a] ?? 50); return `<div class="delta-row"><span>${AREAS[a].name}</span><b class="${dv >= 0 ? 'up' : 'down'}">${dv >= 0 ? '+' : ''}${dv}</b></div>`; }).join('')}` : ''}
+    </div>`;
+}
+
+function radarSVG(scores, prev) {
+  const N = AREA_IDS.length, cx = 160, cy = 150, R = 100;
+  const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; const r = R * v / 100; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  const fmt = p => p.map(n => n.toFixed(1)).join(',');
+  const poly = vals => AREA_IDS.map((a, i) => fmt(pt(i, Math.max(4, vals[a] ?? 50)))).join(' ');
+  const ring = v => AREA_IDS.map((_, i) => fmt(pt(i, v))).join(' ');
+  const labels = AREA_IDS.map((a, i) => {
+    const [x, y] = pt(i, 122); const c = Math.cos(-Math.PI / 2 + i * 2 * Math.PI / N);
+    const anchor = Math.abs(c) < .2 ? 'middle' : c > 0 ? 'start' : 'end';
+    return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}">${SHORT[a]}</text>`;
+  }).join('');
+  return `<svg class="radar" viewBox="0 0 320 300" role="img" aria-label="Mapa de tus 8 áreas">
+    ${[25, 50, 75, 100].map(v => `<polygon class="r-ring" points="${ring(v)}"/>`).join('')}
+    ${AREA_IDS.map((_, i) => { const [x, y] = pt(i, 100); return `<line class="r-axis" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join('')}
+    ${prev ? `<polygon class="r-prev" points="${poly(prev)}"/>` : ''}
+    <polygon class="r-area" points="${poly(scores)}"/>
+    ${AREA_IDS.map((a, i) => { const [x, y] = pt(i, Math.max(4, scores[a] ?? 50)); return `<circle class="r-dot d-${AREAS[a].color}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5"/>`; }).join('')}
+    <g class="r-label">${labels}</g>
+  </svg>`;
+}
+
+/* ═════════════ Eventos ═════════════ */
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.fbind && flow) {
+    setPath(flow.target, t.dataset.fbind, t.value); save(); refreshCTA();
+    if (t.dataset.fbind === 'answer') { const c = $('#charcount'); if (c) c.textContent = charHint(t.value); }
+    if (t.dataset.fbind === 'intention') $$('[data-action="intent"]').forEach(b => b.classList.remove('on'));
+  } else if (t.dataset.nuNote != null && flow?.nu) {
+    flow.nu.notes[+t.dataset.nuNote] = t.value;
+  } else if (t.dataset.nbind && editingNote) {
+    editingNote[t.dataset.nbind] = t.value; editingNote.updated = Date.now(); save();
+    if (t.dataset.nbind === 'title') growTitle();
+    if (t.dataset.nbind === 'body') { growBody(); const w = $('#wcount'); if (w) w.textContent = `${words(t.value)} palabras`; }
+    const s = $('#note-saved'); s.classList.add('show'); clearTimeout(s._t); s._t = setTimeout(() => s.classList.remove('show'), 1200);
+  } else if (t.dataset.pnote) {
+    const d = day(); d.practiceNotes = d.practiceNotes || {}; d.practiceNotes[t.dataset.pnote] = t.value; save();
+  } else if (t.id === 'nsearch') {
+    nq = t.value; renderNoteList();
+  } else if (t.id === 'jsearch') {
+    jq = t.value; const pos = t.selectionStart; renderReflections();
+    const s = $('#jsearch'); s.focus(); s.setSelectionRange(pos, pos);
+  } else if (t.id === 'name-input') {
+    state.name = t.value.trim(); save();
+  }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'sound-toggle') { state.sound = t.checked; save(true); sfx.tap(); }
+  if (t.id === 'import-file') {
+    const f = t.files[0]; if (!f) return;
+    f.text().then(txt => {
+      const data = JSON.parse(txt);
+      if (!data || typeof data.days !== 'object') throw new Error('formato');
+      Object.assign(state, data); save(true); render(); toast('Copia importada');
+    }).catch(() => toast('El archivo no es una copia válida de Areté'));
+  }
+});
+
+document.addEventListener('click', e => {
+  const tb = e.target.closest('.tabs button[data-tab]');
+  if (tb) { sfx.tap(); go(tb.dataset.tab); return; }
+  const g = e.target.closest('[data-go]');
+  if (g) { go(g.dataset.go); return; }
+  const a = e.target.closest('[data-action]'); if (!a) return;
+  const act = a.dataset.action;
+  switch (act) {
+    case 'mission': openMission(a.dataset.id); break;
+    case 'chest':
+      if (S.isPerfect(day())) { confetti(); sfx.success(); toast('¡Día perfecto conseguido!'); }
+      else { haptic(30); toast('Completa todas las misiones para abrir el cofre'); }
+      break;
+    case 'quote': a.classList.toggle('expanded'); break;
+
+    // Flujos
+    case 'flow-next': flowNext(); break;
+    case 'flow-close': closeFlow(); break;
+    case 'flow-secondary': closeFlow(); break;
+    case 'opt': {
+      const val = a.dataset.num ? Number(a.dataset.val) : a.dataset.val;
+      setPath(flow.target, a.dataset.key, val); save();
+      $$(`[data-action="opt"][data-key="${a.dataset.key}"]`).forEach(b => b.classList.toggle('on', b === a));
+      sfx.tap(); haptic(8); refreshCTA();
+      if (a.dataset.reveal) $(`#${a.dataset.reveal}`)?.classList.add('open');
+      if (a.dataset.auto) { const at = flow.i; setTimeout(() => { if (flow && flow.i === at) flowNext(); }, 320); }
+      break;
+    }
+    case 'likert': {
+      flow.answers[+a.dataset.i] = +a.dataset.v;
+      $$('[data-action="likert"]').forEach(b => b.classList.toggle('on', b === a));
+      $('#nuance')?.classList.add('open');
+      sfx.tap(); haptic(8); refreshCTA();
+      break;
+    }
+    case 'nu-trend': {
+      const i = +a.dataset.i; flow.nu.trend[i] = flow.nu.trend[i] === a.dataset.v ? '' : a.dataset.v;
+      $$('[data-action="nu-trend"]').forEach(b => b.classList.toggle('on', b.dataset.v === flow.nu.trend[i])); sfx.tap(); break;
+    }
+    case 'nu-dom': {
+      const i = +a.dataset.i; const l = flow.nu.domains[i] || []; const v = a.dataset.v;
+      flow.nu.domains[i] = l.includes(v) ? l.filter(x => x !== v) : [...l, v];
+      a.classList.toggle('on', flow.nu.domains[i].includes(v)); sfx.tap(); break;
+    }
+    case 'value': {
+      const vals = state.profile.values; const v = a.dataset.v;
+      if (vals.includes(v)) state.profile.values = vals.filter(x => x !== v);
+      else if (vals.length >= 3) { toast('Elige como máximo tres'); break; }
+      else vals.push(v);
+      a.classList.toggle('on', state.profile.values.includes(v)); save(); sfx.tap(); refreshCTA(); break;
+    }
+    case 'assess': assessmentFlow(); break;
+    case 'show-map': showResults(null, false, true); break;
+    case 'other-intent': {
+      const d = flow.target; const list = AREA_INTENTIONS[d.focus];
+      d.intention = list[(list.indexOf(d.intention) + 1) % list.length]; save();
+      $('#intent-text').textContent = `«${d.intention}»`; sfx.tap(); break;
+    }
+    case 'intent': {
+      flow.target.intention = a.dataset.val; save();
+      $$('[data-action="intent"],[data-action="intent-custom"]').forEach(b => b.classList.toggle('on', b === a));
+      const ta = $('.custom-intent'); ta.hidden = true; ta.value = '';
+      sfx.tap(); haptic(8); refreshCTA(); break;
+    }
+    case 'intent-custom': {
+      const d = flow.target; if ((INTENTIONS[d.virtue] || []).includes(d.intention)) d.intention = '';
+      $$('[data-action="intent"],[data-action="intent-custom"]').forEach(b => b.classList.toggle('on', b === a));
+      const ta = $('.custom-intent'); ta.hidden = false; ta.focus(); refreshCTA(); break;
+    }
+    case 'swap-challenge': {
+      const d = day(); const i = +a.dataset.i; const cur = byId(CHALLENGES, d.challenges[i].id);
+      const used = new Set(d.challenges.map(c => c.id));
+      const pool = CHALLENGES.filter(c => c.cat === cur.cat && !used.has(c.id));
+      d.challenges[i] = { id: pool[Math.floor(Math.random() * pool.length)].id, done: false, feel: '' };
+      save(true); sfx.tap(); drawFlow(0); break;
+    }
+    case 'swap-question': {
+      const d = day(); const pool = QUESTIONS.filter(q => q.id !== d.questionId);
+      d.questionId = pool[Math.floor(Math.random() * pool.length)].id; save(true); sfx.tap(); drawFlow(0); break;
+    }
+
+    // Pensar
+    case 'think-tab': thinkTab = a.dataset.t; renderPensar(); break;
+    case 'new-note': newNote(); break;
+    case 'open-note': openNote(a.dataset.id); break;
+    case 'note-close': closeNote(); break;
+    case 'note-delete':
+      if (editingNote && (!filled(editingNote.body) || confirm('¿Borrar esta nota? No se puede deshacer.'))) {
+        state.notes = state.notes.filter(x => x !== editingNote); editingNote = null; save(true); closeFlow(); toast('Nota borrada');
+      }
+      break;
+    case 'theme': openTheme(a.dataset.id); break;
+    case 'write-daily': newNote({ prompt: dailyPrompt(), daily: true }); break;
+    case 'surprise': surprise(); break;
+    case 'write-prompt': {
+      const pr = promptById(a.dataset.pid); $('#modal').hidden = true;
+      const existing = state.notes.find(n => n.promptId === pr.id && filled(n.body));
+      if (existing) openNote(existing.id); else newNote({ prompt: pr, daily: pr.id === day().journalId });
+      break;
+    }
+    case 'emotion': {
+      const n = editingNote; if (!n) break; n.emotions = n.emotions || [];
+      const e = a.dataset.e; n.emotions = n.emotions.includes(e) ? n.emotions.filter(x => x !== e) : [...n.emotions, e];
+      a.classList.toggle('on', n.emotions.includes(e)); n.updated = Date.now(); save(); sfx.tap(); break;
+    }
+    case 'followup': {
+      const f = $('#followup'); f.hidden = false; f.innerHTML = `${icon('bulb')}<span>${esc(FOLLOWUPS[followIdx++ % FOLLOWUPS.length])}</span>`;
+      f.classList.remove('pop'); void f.offsetWidth; f.classList.add('pop'); sfx.tap(); $('.note-body').focus({ preventScroll: true }); break;
+    }
+
+    // Prácticas
+    case 'pfilter': pfilter = a.dataset.f; renderPracticas(); break;
+    case 'open-practice': openPractice(a.dataset.id); break;
+    case 'start-timer': startTimer(a.dataset.id); break;
+    case 'pause-timer': if (timer) { timer.running = !timer.running; a.textContent = timer.running ? 'Pausa' : 'Continuar'; } break;
+    case 'mark-practice': markPractice(a.dataset.id); a.textContent = '✓ Hecha hoy'; a.disabled = true; break;
+    case 'close-modal': closeModal(); break;
+
+    // Perfil
+    case 'badge': {
+      const b = byId(ACHIEVEMENTS, a.dataset.id); const got = state.achievements[b.id];
+      openModal(`<div class="celebrate small"><div class="burst ${got ? 'c-gold' : 'c-locked'}">${icon(got ? b.icon : 'lock')}</div><h2>${esc(b.title)}</h2><p class="muted">${esc(b.desc)}</p>${got ? `<p class="small muted" style="margin-top:8px">Conseguida el ${new Date(got).toLocaleDateString('es-ES')}</p>` : ''}</div>`);
+      break;
+    }
+    case 'export': exportData(); break;
+    case 'hide-install': state.hideInstall = true; save(true); renderHoy(); break;
+    case 'import': $('#import-file').click(); break;
+    case 'reset':
+      if (confirm('¿Seguro que quieres borrar todos tus datos? Esta acción no se puede deshacer.')) {
+        localStorage.removeItem('arete-v2'); localStorage.removeItem('arete-v1'); location.reload();
+      }
+      break;
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('#modal').hidden) closeModal();
+  else if (editingNote) closeNote();
+  else if (flow) closeFlow();
+});
+
+async function exportData() {
+  const name = `arete-copia-${todayKey()}.json`;
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const file = new File([blob], name, { type: 'application/json' });
+  state.lastBackup = Date.now(); save(true);
+  try {
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Copia de Areté' }); toast('Copia lista'); renderPerfil(); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Copia descargada'); renderPerfil();
+}
+
+let lastKey = todayKey();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && todayKey() !== lastKey && !flow) { lastKey = todayKey(); render(); }
+});
+
+/* ═════════════ iPhone ═════════════ */
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// Con el teclado abierto, iOS encoge la zona visible: ajustamos las pantallas completas a ella
+const vv = window.visualViewport;
+function fitViewport() {
+  if (!vv) return;
+  document.documentElement.style.setProperty('--vvh', `${vv.height}px`);
+  document.documentElement.style.setProperty('--vvt', `${vv.offsetTop}px`);
+}
+vv?.addEventListener('resize', fitViewport); vv?.addEventListener('scroll', fitViewport); fitViewport();
+// Pide al sistema que no borre los datos de la app
+navigator.storage?.persist?.().catch(() => {});
+
+/* ═════════════ Inicio ═════════════ */
+render();
+if (!state.onboarded) onboarding();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
