@@ -10,7 +10,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -188,16 +188,21 @@ function mentorHTML() {
         ${icon('chev', 'chev')}
       </summary>
       <div class="mentor-body">
+        ${m.seguimiento ? `<p class="m-follow">${icon('refresh')} ${esc(m.seguimiento)}</p>` : ''}
         <p>${esc(m.observacion)}</p>
         ${m.fortaleza ? `<p class="m-strength">${icon('check')} ${esc(m.fortaleza)}</p>` : ''}
         ${m.area_descuidada ? `<div class="m-neglect c-${AREAS[m.area_descuidada.area]?.color || 'brand'}">${icon(AREAS[m.area_descuidada.area]?.icon || 'compass')}<span><b>Lo que tienes más descuidado: ${esc(AREAS[m.area_descuidada.area]?.name || '')}</b><small>${esc(m.area_descuidada.porque)}</small></span></div>` : ''}
-        ${m.recomendaciones?.length ? `<div class="m-recs">${m.recomendaciones.map(r => `
-          <button class="m-rec" data-action="mentor-rec" data-tipo="${r.tipo}" data-id="${esc(r.id)}">
-            <span class="opt-ic">${icon(REC_ICON[r.tipo] || 'spark')}</span>
-            <span><b>${esc(recTitle(r) || '')}</b><small>${esc(r.porque)}</small></span>${icon('chev', 'chev')}
-          </button>`).join('')}</div>` : ''}
+        ${m.recomendaciones?.length ? `<div class="m-recs">${m.recomendaciones.map(r => { const rt = m.local ? null : AI.getRating(todayKey(), r); return `
+          <div class="m-rec-wrap">
+            <button class="m-rec" data-action="mentor-rec" data-tipo="${r.tipo}" data-id="${esc(r.id)}">
+              <span class="opt-ic">${icon(REC_ICON[r.tipo] || 'spark')}</span>
+              <span><b>${esc(recTitle(r) || '')}</b><small>${esc(r.porque)}</small></span>${icon('chev', 'chev')}
+            </button>
+            ${m.local ? '' : `<div class="m-rate"><button class="${rt?.v > 0 ? 'on' : ''}" data-action="rec-rate" data-v="1" data-tipo="${r.tipo}" data-id="${esc(r.id)}" aria-label="Me sirve">👍</button><button class="${rt?.v < 0 ? 'on' : ''}" data-action="rec-rate" data-v="-1" data-tipo="${r.tipo}" data-id="${esc(r.id)}" aria-label="No me sirve">👎</button></div>`}
+          </div>`; }).join('')}</div>` : ''}
         ${m.interes_detectado ? `<p class="muted small">${icon('heart')} ${esc(m.interes_detectado)}</p>` : ''}
         ${m.pregunta ? `<button class="m-question" data-action="mentor-q">${icon('pen')}<span><small>Una pregunta para ti</small><b>${esc(m.pregunta)}</b></span></button>` : ''}
+        ${ai && AI.talkDue() && (state.ai.history || []).length ? `<button class="m-talk" data-action="talk">${icon('spark')}<span><b>Es momento de vuestra conversación mensual</b><small>Te cuenta cómo te ve y tú puedes corregirle</small></span></button>` : ''}
         ${ai ? `<button class="link" data-action="mentor-ask" ${mentorLoading ? 'disabled' : ''}>${icon('refresh')} ${mentorLoading ? 'Pensando…' : 'Pedir un consejo nuevo'}</button>`
           : '<p class="muted small" style="margin-top:10px">Consejo calculado en tu móvil, sin IA. Activa el mentor IA en Perfil para que lea tus reflexiones y te conozca de verdad.</p>'}
       </div>
@@ -220,6 +225,86 @@ function openRecChallenge(id) {
         : d.challenges[slot]?.done ? '<p class="muted center">Ya has completado el reto de este tipo hoy. Puedes hacerlo igualmente por tu cuenta.</p>'
         : `<button class="btn3d" data-action="rec-add" data-id="${id}">${icon('plus')} Ponerlo en mi ruta de hoy</button>`}
     </div>`);
+}
+
+
+/* ── Mentor que te acompaña: sobre ti, memoria, valoraciones y conversación mensual ── */
+function openAbout() {
+  const a = state.ai || {}; const pr = a.prefs || {};
+  const group = (k, title) => `<label class="field-label">${title}</label><div class="pref-grid">${AI.PREFS[k].map(([v, l]) => `<button class="chip ${pr[k] === v ? 'on' : ''}" data-action="pref" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  openModal(`
+    <h2>Sobre mí, para mi mentor</h2>
+    <p class="muted">Lo que escribas aquí lo tendrá en cuenta siempre. Cuéntale quién eres, qué estás viviendo, qué buscas y cómo quieres que te acompañe.</p>
+    <textarea id="about-text" rows="7" placeholder="Por ejemplo: tengo 31 años, trabajo en… Ahora mismo me importa sobre todo… Me cuesta… Me ayuda que me hablen de forma directa, sin rodeos…">${esc(a.about || '')}</textarea>
+    ${group('tono', '¿Cómo quieres que te hable?')}
+    ${group('estilo', '¿Qué tipo de consejos prefieres?')}
+    ${group('largo', '¿Cómo de largos?')}
+    <div class="sheet-actions"><button class="btn3d" data-action="about-save">${icon('check')} Guardar</button></div>`);
+}
+
+function openMemory() {
+  const a = state.ai || {};
+  openModal(`
+    <h2>Lo que tu mentor recuerda</h2>
+    <p class="muted">Tu mentor actualiza esta memoria cada vez que le pides consejo o habláis. Puedes corregirla: lo que cambies aquí es lo que recordará.</p>
+    <textarea id="memory-text" rows="8" placeholder="Todavía no recuerda nada. Pídele consejo en Hoy para empezar.">${esc(a.memory || '')}</textarea>
+    ${a.memUpdated ? `<p class="muted small">Actualizada el ${new Date(a.memUpdated).toLocaleDateString('es-ES')}</p>` : ''}
+    <div class="sheet-actions"><button class="btn3d" data-action="memory-save">${icon('check')} Guardar cambios</button></div>
+    ${(a.talks || []).length ? `<h3 class="sec">Conversaciones mensuales</h3>${a.talks.slice().reverse().map(t => `<div class="told-item"><small>${t.date}</small><p>${esc(t.cierre)}</p><span class="theme-pill c-violet">Objetivo: ${esc(t.objetivo)}</span></div>`).join('')}` : ''}
+    ${(a.history || []).length ? `<h3 class="sec">Sus observaciones</h3>${a.history.slice().reverse().slice(0, 12).map(h => `<div class="told-item"><small>${h.date}</small><p>${esc(h.observacion)}</p>${h.recs.length ? `<small>${h.recs.map(r => `${AI.recOutcome(r, h.ts) ? '✓' : '○'} ${esc(r.title || '')}`).join(' · ')}</small>` : ''}</div>`).join('')}` : ''}
+    ${filled(a.memory) || (a.history || []).length ? `<div class="sheet-actions"><button class="btn danger" data-action="memory-clear">${icon('trash')} Borrar su memoria</button></div>` : ''}`);
+}
+
+const DISLIKE = ['No me interesa', 'Ya lo hago', 'No tengo tiempo', 'No encaja conmigo'];
+function openDislike(date, tipo, id) {
+  openModal(`
+    <h2>¿Por qué no te sirve?</h2>
+    <p class="muted">Tu mentor lo tendrá en cuenta para los próximos consejos.</p>
+    <div class="pref-grid" style="margin-top:12px">${DISLIKE.map(r => `<button class="chip" data-action="dislike-reason" data-r="${r}">${r}</button>`).join('')}</div>
+    <textarea id="dislike-text" rows="3" placeholder="Si quieres, explícalo con tus palabras" style="margin-top:12px"></textarea>
+    <div class="sheet-actions"><button class="btn3d" data-action="dislike-save" data-date="${date}" data-tipo="${tipo}" data-id="${esc(id)}">Guardar</button></div>`);
+}
+
+let talkData = null;
+function talkFlow() {
+  if (!AI.aiOn()) { go('perfil'); return; }
+  const el = $('#flow'); el.hidden = false; el.dataset.color = 'violet'; document.body.classList.add('noscroll');
+  el.innerHTML = `<div class="flow-body celebrate"><div class="burst c-violet">${spin()}</div><h1>Tu mentor está repasando tu mes…</h1><p class="muted">Unos segundos.</p></div>`;
+  AI.startTalk().then(start => {
+    talkData = { start, answers: [], correction: '' };
+    openFlow({
+      target: talkData, color: 'violet',
+      steps: [
+        { html: () => `
+            <div class="eyebrow">Conversación mensual</div>
+            <h2 class="step-title">Así te veo ahora</h2>
+            <p class="talk-portrait">${esc(start.retrato)}</p>
+            ${start.avances.length ? `<div class="keys-card"><b>${icon('check')} Avances que he notado</b><ol>${start.avances.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}`, cta: 'Hablemos' },
+        ...start.preguntas.map((q, i) => ({
+          html: () => `<div class="eyebrow">Pregunta ${i + 1} de ${start.preguntas.length}</div><h2 class="step-title">${esc(q)}</h2>
+            <textarea class="tall" data-fbind="answers.${i}" autofocus placeholder="Respóndele con calma…">${esc(talkData.answers[i] || '')}</textarea>`,
+          valid: () => filled(talkData.answers[i]) })),
+        { html: () => `<div class="eyebrow">Último paso</div><h2 class="step-title">¿Hay algo que quieras corregirle o contarle?</h2>
+            <p class="step-sub">Opcional. Lo que le digas aquí pasará a su memoria.</p>
+            <textarea class="tall" data-fbind="correction" placeholder="En realidad…">${esc(talkData.correction)}</textarea>`, cta: 'Terminar la conversación' },
+      ],
+      onDone: () => {
+        $('#flow').innerHTML = `<div class="flow-body celebrate"><div class="burst c-violet">${spin()}</div><h1>Tu mentor está pensando…</h1></div>`;
+        AI.finishTalk(talkData.start, talkData.answers, talkData.correction).then(r => {
+          flow.celebrated = true;
+          $('#flow').innerHTML = `
+            <div class="flow-body celebrate">
+              <div class="burst c-violet">${icon('spark')}</div>
+              <h1>Gracias por la conversación</h1>
+              <p class="talk-portrait" style="text-align:left;max-width:420px">${esc(r.cierre)}</p>
+              <div class="banner brand">${icon('target')}<div><b>Tu objetivo para este mes</b><small>${esc(r.objetivo_mes)}</small></div></div>
+            </div>
+            <footer class="flow-foot"><button class="btn3d" data-action="flow-close">Cerrar</button></footer>`;
+          sfx.levelUp(); confetti(80);
+        }).catch(e => { toast(e.message); closeFlow(); });
+      },
+    });
+  }).catch(e => { toast(e.message); closeFlow(); });
 }
 
 /* ═════════════ Motor de flujos (una cosa por pantalla) ═════════════ */
@@ -1239,6 +1324,11 @@ function renderPerfil() {
         <p class="muted small" style="margin-top:6px">Revisa tus resúmenes y te aconseja según tus avances. Cada revisión cuesta unos 2 céntimos de dólar y cada consejo del mentor unos 5 (aproximado).</p>
         <label class="switch-row"><span>Compartir mis escritos con el mentor</span><input type="checkbox" id="ai-share" ${state.ai.share !== false ? 'checked' : ''}><i></i></label>
         <p class="muted small">Si lo desactivas, el mentor solo verá tus números (áreas, actividad, lecturas), no lo que escribes.</p>
+        <div class="ai-links">
+          <button class="ai-link" data-action="about">${icon('user')}<span><b>Sobre mí, para mi mentor</b><small>${filled(state.ai.about) ? 'Ya le has contado sobre ti' : 'Cuéntale quién eres y cómo quieres que te trate'}</small></span>${icon('chev', 'chev')}</button>
+          <button class="ai-link" data-action="memory">${icon('brain')}<span><b>Lo que recuerda de ti</b><small>${filled(state.ai.memory) ? 'Léelo y corrígelo si hace falta' : 'Empezará a recordar con tu primer consejo'}</small></span>${icon('chev', 'chev')}</button>
+          <button class="ai-link" data-action="talk">${icon('spark')}<span><b>Conversación mensual</b><small>${state.ai.talks?.length ? `Última: ${state.ai.talks.at(-1).date}${AI.talkDue() ? ' · toca otra' : ''}` : 'Mirad juntos tu evolución'}</small></span>${icon('chev', 'chev')}</button>
+        </div>
         <div class="row wrap" style="margin-top:12px"><button class="btn" data-action="ai-test">${icon('bolt')} Probar conexión</button><button class="btn danger" data-action="ai-remove">${icon('trash')} Quitar clave</button></div>`
       : `
         <p>Con IA, tu mentor <b>revisa tus resúmenes</b>, lee tus reflexiones, detecta lo que tienes abandonado y <b>te recomienda qué hacer</b>. Sin ella, la app usa un modo básico.</p>
@@ -1558,6 +1648,29 @@ document.addEventListener('click', e => {
     case 'cult-cat': openCultCat(a.dataset.id); break;
     case 'review': reviewFlow(S.dueCards().slice(0, 6)); break;
     case 'open-card': openCard(a.dataset.id); break;
+    case 'about': openAbout(); break;
+    case 'pref': { $$(`[data-action="pref"][data-k="${a.dataset.k}"]`).forEach(b => b.classList.toggle('on', b === a)); sfx.tap(); break; }
+    case 'about-save': {
+      state.ai = state.ai || {}; state.ai.about = $('#about-text').value.trim();
+      state.ai.prefs = Object.fromEntries(['tono', 'estilo', 'largo'].map(k => [k, $(`[data-action="pref"][data-k="${k}"].on`)?.dataset.v || '']));
+      save(true); $('#modal').hidden = true; renderPerfil(); toast('Tu mentor lo tendrá en cuenta'); break;
+    }
+    case 'memory': openMemory(); break;
+    case 'memory-save': state.ai.memory = $('#memory-text').value.trim(); state.ai.memUpdated = Date.now(); save(true); $('#modal').hidden = true; toast('Memoria actualizada'); break;
+    case 'memory-clear':
+      if (confirm('¿Borrar todo lo que tu mentor recuerda de ti? Volverá a empezar de cero.')) { state.ai.memory = ''; state.ai.history = []; state.ai.talks = []; state.ai.feedback = {}; save(true); $('#modal').hidden = true; renderPerfil(); toast('Memoria borrada'); }
+      break;
+    case 'talk': $('#modal').hidden = true; talkFlow(); break;
+    case 'rec-rate': {
+      const r = { tipo: a.dataset.tipo, id: a.dataset.id }; const v = +a.dataset.v; const cur = AI.getRating(todayKey(), r);
+      if (cur?.v === v) { AI.rateRec(todayKey(), r, null); } else { AI.rateRec(todayKey(), r, v); if (v < 0) openDislike(todayKey(), r.tipo, r.id); }
+      const el = $('#mentor'); if (el) el.innerHTML = mentorHTML(); sfx.tap(); break;
+    }
+    case 'dislike-reason': $$('[data-action="dislike-reason"]').forEach(b => b.classList.toggle('on', b === a)); break;
+    case 'dislike-save': {
+      const why = [$('[data-action="dislike-reason"].on')?.dataset.r, $('#dislike-text').value.trim()].filter(Boolean).join('. ');
+      AI.rateRec(a.dataset.date, { tipo: a.dataset.tipo, id: a.dataset.id }, -1, why); $('#modal').hidden = true; toast('Anotado'); break;
+    }
     case 'ai-feynman': {
       const pill = cultById(a.dataset.id); const text = (flow?.target?.text || '').trim(); const box = $('#ai-box');
       if (text.length < 25) { toast('Escribe primero unas frases'); break; }

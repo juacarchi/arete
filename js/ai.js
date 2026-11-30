@@ -114,7 +114,8 @@ Reglas:
 - "consejo": una frase concreta para recordarlo mejor (una imagen, una conexión, una pregunta).
 - "version_mejorada": su mismo resumen mejorado, respetando su voz, en 2-4 frases.
 - No penalices el estilo ni la ortografía: lo importante es la comprensión.
-- Tutea, en español de España, con calidez y honestidad. Sin halagos vacíos.`;
+- Tutea, en español de España, con calidez y honestidad. Sin halagos vacíos.
+${aboutText() ? `\nSobre el usuario:\n${aboutText()}` : ''}`;
   const prompt = `LECTURA: «${pill.title}»\n\n${text}\n\nIDEAS CLAVE:\n${pill.keys.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\nRESUMEN DEL USUARIO:\n«${summary}»`;
   return askJSON({ system, prompt, schema: FEYNMAN_SCHEMA, effort: 'medium' });
 }
@@ -183,6 +184,66 @@ export function localMentor() {
 }
 
 /* ═════════════ 3. Mentor con IA ═════════════ */
+export const PREFS = {
+  tono: [['suave', 'Suave y comprensivo'], ['equilibrado', 'Equilibrado'], ['exigente', 'Exigente y directo']],
+  estilo: [['practico', 'Práctico: acciones concretas'], ['mixto', 'Mezcla'], ['reflexivo', 'Reflexivo: preguntas y perspectiva']],
+  largo: [['breve', 'Breve'], ['detallado', 'Detallado']],
+};
+const prefLabel = (k, v) => PREFS[k].find(x => x[0] === v)?.[1] || '';
+
+export function titleOf(tipo, id) {
+  if (tipo === 'reto') return byId(CHALLENGES, id)?.title;
+  if (tipo === 'pildora') return CULTURE.find(p => p.id === id)?.title;
+  if (tipo === 'herramienta') return TOOLS.find(t => t.id === id)?.title;
+  if (tipo === 'practica') return byId(PRACTICES, id)?.title;
+  if (tipo === 'tema_diario') return `Escribir sobre ${JOURNAL.find(t => t.id === id)?.theme}`;
+  return id;
+}
+// ¿Hizo lo que el mentor le recomendó?
+export function recOutcome(rec, ts) {
+  const since = keyOf(new Date(ts));
+  const days = Object.entries(state.days).filter(([k]) => k >= since).map(([, d]) => d);
+  if (rec.tipo === 'reto') return days.some(d => d.challenges.some(c => c.id === rec.id && c.done));
+  if (rec.tipo === 'pildora') return (state.read?.[rec.id] || 0) >= ts;
+  if (rec.tipo === 'herramienta') return state.notes.some(n => n.kind === 'tool' && n.toolId === rec.id && n.created >= ts);
+  if (rec.tipo === 'practica') return days.some(d => (d.practices || []).includes(rec.id));
+  if (rec.tipo === 'tema_diario') return state.notes.some(n => n.theme === rec.id && n.created >= ts && filled(n.body));
+  return false;
+}
+const fbKey = (date, r) => `${date}|${r.tipo}|${r.id}`;
+export function rateRec(date, r, v, why) {
+  state.ai.feedback = state.ai.feedback || {};
+  const k = fbKey(date, r);
+  if (v == null) delete state.ai.feedback[k]; else state.ai.feedback[k] = { v, why: why ?? state.ai.feedback[k]?.why ?? '', title: titleOf(r.tipo, r.id), tipo: r.tipo, date };
+  save(true);
+}
+export const getRating = (date, r) => state.ai?.feedback?.[fbKey(date, r)];
+
+function aboutText() {
+  const a = state.ai || {}; const pr = a.prefs || {};
+  const lines = [];
+  if (filled(a.about)) lines.push(`Lo que el usuario quiere que sepas siempre: «${a.about.trim().slice(0, 1200)}»`);
+  const pf = [pr.tono && `tono ${prefLabel('tono', pr.tono)}`, pr.estilo && `estilo ${prefLabel('estilo', pr.estilo)}`, pr.largo && `respuestas ${prefLabel('largo', pr.largo).toLowerCase()}`].filter(Boolean);
+  if (pf.length) lines.push(`Cómo quiere que le hables: ${pf.join(', ')}.`);
+  return lines.join('\n');
+}
+function continuity() {
+  const a = state.ai || {};
+  const out = [];
+  out.push(filled(a.memory) ? `TU MEMORIA SOBRE ÉL (escrita por ti en consejos anteriores):\n${a.memory}` : 'TU MEMORIA SOBRE ÉL: todavía no tienes; es vuestro primer consejo.');
+  const hist = (a.history || []).slice(-6);
+  if (hist.length) out.push('TUS CONSEJOS ANTERIORES Y QUÉ HIZO:\n' + hist.map(h => `- ${h.date}: observaste «${h.observacion.slice(0, 220)}». Recomendaste: ${h.recs.map(r => `${r.title} (${recOutcome(r, h.ts) ? 'lo hizo' : 'no lo hizo'}${getRating(h.date, r) ? `, lo valoró ${getRating(h.date, r).v > 0 ? 'como útil' : 'como poco útil'}${getRating(h.date, r).why ? `: «${getRating(h.date, r).why}»` : ''}` : ''})`).join('; ')}`).join('\n'));
+  const talk = (a.talks || []).at(-1);
+  if (talk) out.push(`VUESTRA ÚLTIMA CONVERSACIÓN MENSUAL (${talk.date}): objetivo acordado «${talk.objetivo}».${filled(talk.correccion) ? ` Te corrigió: «${talk.correccion.slice(0, 300)}».` : ''}`);
+  return out.join('\n\n');
+}
+const CONTINUITY_RULES = `
+Continuidad (muy importante): no empiezas de cero. Tienes una memoria sobre él y el historial de tus consejos anteriores con lo que hizo y cómo los valoró.
+- "seguimiento": 1-2 frases que conecten con lo anterior (lo que te dijo, lo que le recomendaste y si lo hizo, cómo ha cambiado algo). Si es el primer consejo, dile que a partir de ahora irás siguiendo su evolución.
+- Aprende de sus valoraciones: si algo no le sirvió, cambia de enfoque; si algo le funcionó, constrúyelo.
+- No repitas recomendaciones que ya hizo recientemente salvo que tenga sentido volver a ellas, y dilo.
+- "memoria_actualizada": reescribe tu memoria sobre él integrando lo nuevo. Conserva lo importante de la anterior (rasgos, patrones, avances, lo que le funciona y lo que no, correcciones que te hizo), elimina lo obsoleto. Máximo 180 palabras, en notas breves, en tercera persona. Es solo para ti; él puede leerla y corregirla.`;
+
 function catalog() {
   return {
     retos: routeChallenges().map(c => `${c.id}: ${c.title} [${(tagsOf(c.id) || []).join(', ')}]`),
@@ -234,8 +295,10 @@ const MENTOR_SCHEMA = {
       },
     },
     pregunta: { type: 'string' },
+    seguimiento: { type: 'string' },
+    memoria_actualizada: { type: 'string' },
   },
-  required: ['saludo', 'observacion', 'fortaleza', 'area_descuidada', 'interes_detectado', 'recomendaciones', 'pregunta'],
+  required: ['saludo', 'seguimiento', 'observacion', 'fortaleza', 'area_descuidada', 'interes_detectado', 'recomendaciones', 'pregunta', 'memoria_actualizada'],
   additionalProperties: false,
 };
 
@@ -252,8 +315,11 @@ Cómo actúas:
 - "fortaleza": algo que está haciendo bien, en una frase.
 - "pregunta": una pregunta profunda y personal para su diario, basada en lo que has visto.
 - Si detectas señales de malestar serio, recomienda una herramienta y sugiere con delicadeza hablar con alguien de confianza o un profesional. No diagnostiques.
-- No inventes datos científicos. Tutea, en español de España, cálido, directo y breve.`;
-  const prompt = `PERFIL
+- No inventes datos científicos. Tutea, en español de España, cálido, directo y breve.
+${CONTINUITY_RULES}`;
+  const prompt = `${aboutText() ? `SOBRE ÉL, CON SUS PALABRAS\n${aboutText()}\n\n` : ''}${continuity()}
+
+PERFIL
 - Puntuación de áreas (0-100): ${AREA_IDS.map(a => `${AREAS[a].name} ${score(a)}`).join(', ')}
 - Áreas de crecimiento: ${rankedAreas().slice(0, 3).map(a => AREAS[a].name).join(', ')}
 - Tendencias: ${Object.entries(p.trends || {}).filter(([, t]) => t).map(([a, t]) => `${AREAS[a].name}: ${t}`).join(', ') || 'sin datos'}
@@ -292,7 +358,75 @@ export function getMentor() {
 }
 export function setMentor(data) {
   state.ai = state.ai || {}; state.ai.mentor = { date: todayKey(), data };
+  if (filled(data.memoria_actualizada)) { state.ai.memory = data.memoria_actualizada.trim(); state.ai.memUpdated = Date.now(); }
+  state.ai.history = (state.ai.history || []).filter(h => h.date !== todayKey());
+  state.ai.history.push({ date: todayKey(), ts: Date.now(), observacion: data.observacion || '', area: data.area_descuidada?.area || '', recs: (data.recomendaciones || []).map(r => ({ tipo: r.tipo, id: r.id, title: titleOf(r.tipo, r.id) })) });
+  state.ai.history = state.ai.history.slice(-40);
   // La IA puede señalar un área descuidada: se tendrá en cuenta al elegir tu enfoque de los próximos días
   if (data.area_descuidada?.area) state.ai.boost = { area: data.area_descuidada.area, until: keyOf(new Date(Date.now() + 3 * 864e5)) };
   save(true);
 }
+
+
+/* ═════════════ 4. Conversación mensual ═════════════ */
+const TALK_START_SCHEMA = {
+  type: 'object',
+  properties: {
+    retrato: { type: 'string' },
+    avances: { type: 'array', items: { type: 'string' } },
+    preguntas: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['retrato', 'avances', 'preguntas'], additionalProperties: false,
+};
+const TALK_END_SCHEMA = {
+  type: 'object',
+  properties: {
+    cierre: { type: 'string' },
+    objetivo_mes: { type: 'string' },
+    memoria_actualizada: { type: 'string' },
+  },
+  required: ['cierre', 'objetivo_mes', 'memoria_actualizada'], additionalProperties: false,
+};
+const TALK_SYSTEM = () => `Eres el mentor personal de ${state.name || 'el usuario'} en Areté (estoicismo, mindfulness y psicología basada en la evidencia). Una vez al mes tenéis una conversación tranquila para mirar su evolución juntos. Tutea, en español de España, cálido y honesto, sin halagos vacíos. No diagnostiques; si ves malestar serio, sugiere con delicadeza apoyo de alguien de confianza o un profesional.
+${aboutText() ? `\nSobre él, con sus palabras:\n${aboutText()}` : ''}`;
+
+export async function startTalk() {
+  const s = signals(); const share = state.ai?.share !== false; const p = state.profile;
+  const hist = (p.history || []).slice(-2);
+  const prompt = `${continuity()}
+
+EVOLUCIÓN DE SUS ÁREAS (test inicial y revisiones): ${hist.length > 1 ? AREA_IDS.map(a => `${AREAS[a].name} ${hist[0].scores[a]}→${hist.at(-1).scores[a]}`).join(', ') : AREA_IDS.map(a => `${AREAS[a].name} ${score(a)}`).join(', ')}
+Actividad 14 días: ${s.activeDays} días activos; por área: ${AREA_IDS.map(a => `${AREAS[a].name} ${s.act[a]}`).join(', ')}
+Ánimo medio: ${s.avgMood ? s.avgMood.toFixed(1) : 'sin datos'}
+${share && filled(p.dream) ? `Lo que quiere que cambie este año: «${p.dream.slice(0, 400)}»` : ''}
+
+ESCRITOS RECIENTES
+${recentWriting(share)}
+
+Prepara la conversación:
+- "retrato": cómo le ves ahora, en 4-6 frases, con lo que ha cambiado desde que le conoces. Concreto y basado en lo que sabes.
+- "avances": 2-3 avances reales que hayas notado.
+- "preguntas": exactamente 3 preguntas abiertas para entenderle mejor y comprobar si tu imagen de él es correcta. La última debe invitarle a decirte en qué te equivocas sobre él.`;
+  return askJSON({ system: TALK_SYSTEM(), prompt, schema: TALK_START_SCHEMA, effort: 'medium' });
+}
+
+export async function finishTalk(start, answers, correction) {
+  const prompt = `${continuity()}
+
+TU RETRATO DE ÉL: «${start.retrato}»
+SUS RESPUESTAS:
+${start.preguntas.map((q, i) => `- ${q}\n  «${(answers[i] || '(sin respuesta)').slice(0, 1200)}»`).join('\n')}
+${filled(correction) ? `LO QUE TE CORRIGE: «${correction.slice(0, 1200)}»` : ''}
+
+Cierra la conversación:
+- "cierre": 3-5 frases que recojan lo que te ha contado y cómo lo vas a tener en cuenta. Si te ha corregido, reconócelo con naturalidad.
+- "objetivo_mes": un objetivo concreto y alcanzable para el próximo mes, acordado a partir de lo hablado (una frase).
+- "memoria_actualizada": tu memoria sobre él reescrita integrando esta conversación, sobre todo sus correcciones. Máximo 180 palabras, notas breves en tercera persona.`;
+  const r = await askJSON({ system: TALK_SYSTEM(), prompt, schema: TALK_END_SCHEMA, effort: 'medium' });
+  state.ai.talks = state.ai.talks || [];
+  state.ai.talks.push({ date: todayKey(), ts: Date.now(), retrato: start.retrato, avances: start.avances, qa: start.preguntas.map((q, i) => ({ q, a: answers[i] || '' })), correccion: correction || '', cierre: r.cierre, objetivo: r.objetivo_mes });
+  if (filled(r.memoria_actualizada)) { state.ai.memory = r.memoria_actualizada.trim(); state.ai.memUpdated = Date.now(); }
+  save(true);
+  return r;
+}
+export const talkDue = () => { const t = state.ai?.talks?.at(-1); return !t || Date.now() - t.ts > 30 * 864e5; };

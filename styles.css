@@ -942,3 +942,25 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 
 .ai-card input[type="password"] { width: 100%; background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 14px 16px; font: inherit; font-weight: 600; }
 .ai-card input[type="password"]:focus { outline: none; border-color: var(--brand); }
+
+/* ═════════════ Mentor que acompaña ═════════════ */
+.m-follow { display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--violet) 10%, var(--surface)); color: var(--text); font-weight: 700; }
+.m-follow .ic { flex: none; color: var(--violet); width: 20px; height: 20px; }
+.m-rec-wrap { display: flex; gap: 6px; align-items: stretch; }
+.m-rec-wrap .m-rec { flex: 1; min-width: 0; }
+.m-rate { display: flex; flex-direction: column; gap: 4px; }
+.m-rate button { flex: 1; width: 40px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); font-size: 16px; filter: grayscale(1); opacity: .7; }
+.m-rate button.on { filter: none; opacity: 1; border-color: var(--violet); background: color-mix(in srgb, var(--violet) 12%, var(--surface)); }
+.m-talk { display: flex; gap: 10px; align-items: center; text-align: left; padding: 12px; border-radius: 14px; color: #fff; background: linear-gradient(135deg, var(--violet), var(--brand)); }
+.m-talk b { display: block; font-weight: 900; }
+.m-talk small { opacity: .9; font-weight: 700; font-size: 12.5px; }
+.ai-links { display: grid; gap: 8px; margin-top: 14px; }
+.ai-link { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); }
+.ai-link > .ic:first-child { color: var(--violet); flex: none; }
+.ai-link b { display: block; font-weight: 800; }
+.ai-link small { color: var(--muted); font-weight: 700; font-size: 12.5px; }
+.ai-link .chev { margin-left: auto; color: var(--muted); width: 18px; height: 18px; flex: none; }
+.pref-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.pref-grid .chip.on { border-color: var(--violet); color: var(--violet); background: color-mix(in srgb, var(--violet) 10%, var(--surface)); }
+#about-text, #memory-text, #dislike-text { width: 100%; margin-top: 10px; }
+.talk-portrait { font-family: var(--serif); font-size: 18.5px; line-height: 1.6; margin: 10px 0 16px; }
