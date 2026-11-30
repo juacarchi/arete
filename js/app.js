@@ -10,6 +10,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
+const APP_VERSION = '10';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1264,6 +1265,7 @@ function renderPerfil() {
         <button class="btn danger" data-action="reset">Borrar todo</button>
       </div>
       <p class="muted small" style="margin-top:10px">Tus datos se guardan solo en este dispositivo. ${state.lastBackup ? `Última copia: ${fmtShort(state.lastBackup)}.` : '<b>Aún no has hecho ninguna copia.</b>'} En el iPhone puedes guardarla en Archivos o iCloud.</p>
+      <p class="muted small center" style="margin-top:14px">Areté · versión ${APP_VERSION}</p>
       <input type="file" id="import-file" accept="application/json" hidden>
     </section>`;
 }
@@ -1734,4 +1736,18 @@ navigator.storage?.persist?.().catch(() => {});
 /* ═════════════ Inicio ═════════════ */
 render();
 if (!state.onboarded) onboarding();
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Actualización automática: busca versión nueva al abrir y al volver a la app,
+// y recarga en cuanto la nueva toma el control (salvo si estás escribiendo).
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const hadController = !!navigator.serviceWorker.controller;
+  let pendingReload = false, reloading = false;
+  const doReload = () => { if (reloading) return; if (flow || editingNote || !$('#modal').hidden) { pendingReload = true; return; } reloading = true; location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) doReload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      else if (pendingReload) doReload();
+    });
+  }).catch(() => {});
+}
