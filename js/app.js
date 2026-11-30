@@ -4,6 +4,7 @@ import { JOURNAL, FOLLOWUPS, EMOTIONS, allPrompts } from './journal.js';
 import { GUIDES, TYPES } from './guides.js';
 import { CULTURE, CULT_CATS, readingMinutes } from './culture.js';
 import { TOOLS, FEELINGS } from './tools.js';
+import * as AI from './ai.js';
 import { AREAS, AREA_IDS, ASSESSMENT, LIKERT, VALUES, KNOW, CHECKIN, CHECKIN_SCALE, AREA_INTENTIONS, DOMAINS, TRENDS } from './eudaimonia.js';
 import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
@@ -86,6 +87,8 @@ function renderHoy() {
       <figcaption>${esc(q.author)} <span>· ${esc(q.src)}</span></figcaption>
     </figure>
 
+    <div id="mentor">${mentorHTML()}</div>
+
     ${isIOS && !isStandalone && !state.hideInstall ? `
       <div class="install-card">
         <button class="icon-btn x" data-action="hide-install" aria-label="Ocultar">${icon('close')}</button>
@@ -127,6 +130,95 @@ function nodeHTML(m, isNext, x) {
       </button>
       <span class="node-label"><b>${esc(m.kind === 'challenge' ? m.title : m.title)}</b><small>${sub} · +${m.xp} XP</small></span>
     </div>`;
+}
+
+
+/* ═════════════ Mentor IA: piezas de interfaz ═════════════ */
+const NIVEL = { excelente: ['Excelente', 'green'], bien: ['Bien', 'blue'], mejorable: ['Mejorable', 'orange'], incompleto: ['Incompleto', 'rose'] };
+const spin = () => '<span class="spinner"></span>';
+
+function feedbackHTML(fb) {
+  if (!fb) return '';
+  const [label, color] = NIVEL[fb.nivel] || ['Revisado', 'brand'];
+  const list = (title, items, cls) => items?.length ? `<div class="fb-list ${cls}"><b>${title}</b><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  return `
+    <div class="fb-card">
+      <div class="fb-head"><span class="fb-badge c-${color}">${label}</span><small>${icon('spark')} Tu mentor</small></div>
+      ${list('Has captado', fb.aciertos, 'ok')}
+      ${list('Te faltó', fb.falta, 'miss')}
+      ${list('Ojo, esto no es así', fb.errores, 'err')}
+      ${fb.consejo ? `<p class="fb-tip">${icon('bulb')} ${esc(fb.consejo)}</p>` : ''}
+      ${fb.version_mejorada ? `<details class="fb-better"><summary>Ver una versión más completa</summary><p>${esc(fb.version_mejorada)}</p></details>` : ''}
+    </div>`;
+}
+function basicHTML(res) {
+  const n = res.filter(r => r.ok).length;
+  return `
+    <div class="fb-card basic">
+      <div class="fb-head"><span class="fb-badge c-${n === res.length ? 'green' : n ? 'orange' : 'rose'}">${n} de ${res.length} ideas clave</span><small>Comprobación básica</small></div>
+      <ul class="fb-keys">${res.map(r => `<li class="${r.ok ? 'ok' : ''}">${r.ok ? '✓' : '○'} ${esc(r.key)}</li>`).join('')}</ul>
+      <p class="muted small">Busca palabras clave en tu resumen; no entiende el sentido. Activa el mentor IA en Perfil para una revisión de verdad.</p>
+    </div>`;
+}
+
+const REC_ICON = { reto: 'target', pildora: 'book', herramienta: 'shield', practica: 'lotus', tema_diario: 'pen' };
+function recTitle(r) {
+  if (r.tipo === 'reto') return byId(CHALLENGES, r.id)?.title;
+  if (r.tipo === 'pildora') return CULTURE.find(p => p.id === r.id)?.title;
+  if (r.tipo === 'herramienta') return TOOLS.find(t => t.id === r.id)?.title;
+  if (r.tipo === 'practica') return byId(PRACTICES, r.id)?.title;
+  if (r.tipo === 'tema_diario') return `Escribir sobre: ${JOURNAL.find(t => t.id === r.id)?.theme}`;
+  return r.id;
+}
+let mentorLoading = false;
+function mentorHTML() {
+  const ai = AI.aiOn();
+  const m = AI.getMentor() || (ai ? null : AI.localMentor());
+  if (!m) return `
+    <button class="mentor-ask" data-action="mentor-ask" ${mentorLoading ? 'disabled' : ''}>
+      <span class="mentor-ic">${mentorLoading ? spin() : icon('spark')}</span>
+      <div><b>${mentorLoading ? 'Tu mentor está revisando tus días…' : 'Pide consejo a tu mentor'}</b><small>${mentorLoading ? 'Unos segundos' : 'Analiza tus avances y reflexiones y te recomienda qué hacer'}</small></div>
+    </button>`;
+  return `
+    <details class="mentor" ${state.mentorOpen ? 'open' : ''}>
+      <summary data-action="mentor-toggle">
+        <span class="mentor-ic">${icon('spark')}</span>
+        <div><small>Tu mentor${m.local ? ' · básico' : ''}</small><b>${esc(m.saludo)}</b></div>
+        ${icon('chev', 'chev')}
+      </summary>
+      <div class="mentor-body">
+        <p>${esc(m.observacion)}</p>
+        ${m.fortaleza ? `<p class="m-strength">${icon('check')} ${esc(m.fortaleza)}</p>` : ''}
+        ${m.area_descuidada ? `<div class="m-neglect c-${AREAS[m.area_descuidada.area]?.color || 'brand'}">${icon(AREAS[m.area_descuidada.area]?.icon || 'compass')}<span><b>Lo que tienes más descuidado: ${esc(AREAS[m.area_descuidada.area]?.name || '')}</b><small>${esc(m.area_descuidada.porque)}</small></span></div>` : ''}
+        ${m.recomendaciones?.length ? `<div class="m-recs">${m.recomendaciones.map(r => `
+          <button class="m-rec" data-action="mentor-rec" data-tipo="${r.tipo}" data-id="${esc(r.id)}">
+            <span class="opt-ic">${icon(REC_ICON[r.tipo] || 'spark')}</span>
+            <span><b>${esc(recTitle(r) || '')}</b><small>${esc(r.porque)}</small></span>${icon('chev', 'chev')}
+          </button>`).join('')}</div>` : ''}
+        ${m.interes_detectado ? `<p class="muted small">${icon('heart')} ${esc(m.interes_detectado)}</p>` : ''}
+        ${m.pregunta ? `<button class="m-question" data-action="mentor-q">${icon('pen')}<span><small>Una pregunta para ti</small><b>${esc(m.pregunta)}</b></span></button>` : ''}
+        ${ai ? `<button class="link" data-action="mentor-ask" ${mentorLoading ? 'disabled' : ''}>${icon('refresh')} ${mentorLoading ? 'Pensando…' : 'Pedir un consejo nuevo'}</button>`
+          : '<p class="muted small" style="margin-top:10px">Consejo calculado en tu móvil, sin IA. Activa el mentor IA en Perfil para que lea tus reflexiones y te conozca de verdad.</p>'}
+      </div>
+    </details>`;
+}
+
+function openRecChallenge(id) {
+  const ch = byId(CHALLENGES, id); if (!ch) return;
+  const g = GUIDES[id]; const d = day();
+  const slot = d.challenges.findIndex(c => byId(CHALLENGES, c.id)?.cat === ch.cat);
+  const inRoute = d.challenges.some(c => c.id === id);
+  openModal(`
+    <span class="theme-pill c-${NODE_COLOR[ch.cat]}">${icon(CAT_ICON[ch.cat])} ${CATEGORIES[ch.cat]}${g ? ` · ${TYPES[g.type].label}` : ''}</span>
+    <h2 style="margin-top:10px">${esc(ch.title)}</h2>
+    <p>${esc(ch.how)}</p>
+    ${g?.steps?.length ? `<ol class="steps">${g.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+    <p class="src">${esc(ch.src)}</p>
+    <div class="sheet-actions">
+      ${inRoute ? '<p class="muted center">Ya está en tu ruta de hoy.</p>'
+        : d.challenges[slot]?.done ? '<p class="muted center">Ya has completado el reto de este tipo hoy. Puedes hacerlo igualmente por tu cuenta.</p>'
+        : `<button class="btn3d" data-action="rec-add" data-id="${id}">${icon('plus')} Ponerlo en mi ruta de hoy</button>`}
+    </div>`);
 }
 
 /* ═════════════ Motor de flujos (una cosa por pantalla) ═════════════ */
@@ -641,6 +733,7 @@ function renderPildoras() {
       <small>Píldora de hoy</small>
       <b>${esc(p.title)}</b>
       <span class="pt-hook">${esc(p.hook)}</span>
+      ${d.cultureWhy === 'balance' ? `<span class="pt-why">${icon('compass')} Para ser más completo: es el tema que menos has explorado</span>` : d.cultureWhy === 'like' ? `<span class="pt-why">${icon('heart')} Porque te interesa ${C.name.toLowerCase()}</span>` : ''}
       <span class="pt-cta">${d.cultureDone ? 'Releer' : `Leer · ${readingMinutes(p)} min`} ${icon('chev')}</span>
     </button>
 
@@ -799,7 +892,9 @@ function cultureFlow(id) {
           <h2 class="step-title">Explícalo con tus palabras</h2>
           <p class="step-sub">Sin mirar el texto, cuéntalo en dos o tres frases como si se lo explicaras a un amigo. No importa que no sea perfecto: el esfuerzo de recordar es lo que fija la memoria.</p>
           <textarea class="tall" data-fbind="text" autofocus placeholder="Lo más importante es que…">${esc(sum.text)}</textarea>
-          <p class="muted small" id="charcount">${(sum.text || '').trim().length >= 25 ? '✓ Perfecto' : 'Unas pocas frases bastan'}</p>`,
+          <p class="muted small" id="charcount">${(sum.text || '').trim().length >= 25 ? '✓ Perfecto' : 'Unas pocas frases bastan'}</p>
+          <button class="btn full ai-btn" data-action="ai-feynman" data-id="${p.id}">${icon('spark')} ${AI.aiOn() ? 'Revisar con mi mentor IA' : 'Comprobar mi resumen'}</button>
+          <div id="ai-box">${state.summaryFb?.[p.id] && state.summaries?.[p.id] === sum.text ? feedbackHTML(state.summaryFb[p.id]) : ''}</div>`,
         valid: () => (sum.text || '').trim().length >= 25 },
       ...p.quiz.map((_, qi) => ({ html: () => quizHTML(p, `q${qi}`, qi, `Pregunta ${qi + 1} de ${p.quiz.length}`), valid: () => flow.qa[`q${qi}`] != null })),
       { html: () => `
@@ -808,12 +903,17 @@ function cultureFlow(id) {
             <div class="life-card">${icon('heart')}<div><b>Para tu vida</b><p>${esc(p.life)}</p></div></div>
             <div class="talk-card">${icon('spark')}<div><b>Para conversar</b><p>${esc(p.talk)}</p></div></div>
             <div class="more-card">${icon('book')}<div><b>Si quieres saber más</b><p>${esc(p.more)}</p></div></div>
+            <div class="interest"><b>¿Te ha interesado?</b><div class="seg3">${[[2, '👍 Mucho'], [0, '😐 Normal'], [-1, '👎 Poco']].map(([v, l]) => `<button class="${state.interestVotes?.[p.id]?.v === v ? 'on' : ''}" data-action="interest" data-id="${p.id}" data-cat="${p.cat}" data-v="${v}">${l}</button>`).join('')}</div><small class="muted">Así aprendo qué temas te gustan.</small></div>
             <p class="muted small center">${icon('refresh')} Te la volveré a preguntar mañana, y luego cada vez más espaciado.</p>
             <button class="link flag-link" data-action="flag-pill" data-id="${p.id}">${state.flags?.[p.id] ? '✓ Marcada para revisar' : '¿Algo no te cuadra? Márcalo para revisarlo'}</button>
           </div>`, cta: isDaily && !d.cultureDone ? 'Completar' : 'Terminar' },
     ],
     onDone: () => {
       state.summaries = state.summaries || {}; state.summaries[id] = (sum.text || '').trim();
+      if (firstRead) {
+        state.quizStats = state.quizStats || {}; const qs = state.quizStats[p.cat] = state.quizStats[p.cat] || { ok: 0, total: 0 };
+        p.quiz.forEach((Q, qi) => { qs.total++; if (flow.qa[`q${qi}`] === Q.a) qs.ok++; });
+      }
       const markRead = () => { state.read = state.read || {}; if (!state.read[id]) state.read[id] = Date.now(); S.addCard(id); };
       if (isDaily && !d.cultureDone) {
         completeMission(() => { markRead(); d.cultureDone = true; }, { wasDone: false, title: '¡Un poco más sabio!', icon: C.icon, color: C.color });
@@ -1131,6 +1231,28 @@ function renderPerfil() {
       ${state.profile.notes.slice(-8).reverse().map(n => `<div class="told-item"><small>${esc(n.about)}</small><p>${esc(n.text)}</p><span class="theme-pill c-${AREAS[n.area]?.color || 'brand'}">${SHORT[n.area] || ''}</span></div>`).join('')}
     </section>` : ''}
 
+    <h3 class="sec" id="ai-section">Mentor con IA</h3>
+    <section class="card ai-card">
+      ${AI.aiOn() ? `
+        <div class="row between"><b>${icon('spark')} Activado</b><span class="muted small">Claude Opus 5.5 · ${state.ai.uses || 0} usos</span></div>
+        <p class="muted small" style="margin-top:6px">Revisa tus resúmenes y te aconseja según tus avances. Cada revisión cuesta unos 2 céntimos de dólar y cada consejo del mentor unos 5 (aproximado).</p>
+        <label class="switch-row"><span>Compartir mis escritos con el mentor</span><input type="checkbox" id="ai-share" ${state.ai.share !== false ? 'checked' : ''}><i></i></label>
+        <p class="muted small">Si lo desactivas, el mentor solo verá tus números (áreas, actividad, lecturas), no lo que escribes.</p>
+        <div class="row wrap" style="margin-top:12px"><button class="btn" data-action="ai-test">${icon('bolt')} Probar conexión</button><button class="btn danger" data-action="ai-remove">${icon('trash')} Quitar clave</button></div>`
+      : `
+        <p>Con IA, tu mentor <b>revisa tus resúmenes</b>, lee tus reflexiones, detecta lo que tienes abandonado y <b>te recomienda qué hacer</b>. Sin ella, la app usa un modo básico.</p>
+        <ol class="steps">
+          <li><span>Crea una cuenta y una clave de API en <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>.</span></li>
+          <li><span>Pon un <b>límite de gasto mensual</b> bajo (por ejemplo, 5 $). Cada uso cuesta unos céntimos.</span></li>
+          <li><span>Pega aquí la clave. Se guarda solo en este dispositivo.</span></li>
+        </ol>
+        <input type="password" id="ai-key" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="btn3d full" style="margin-top:12px" data-action="ai-save">${icon('spark')} Activar mi mentor</button>`}
+      <details class="why-works" style="margin-top:12px"><summary>${icon('shield')} Privacidad</summary>
+        <p>Las peticiones van directamente de tu iPhone a Anthropic, sin pasar por ningún otro servidor. Solo se envía lo necesario para cada consejo y solo cuando tú lo pides. Según las condiciones de la API de Anthropic, por defecto lo que envías no se usa para entrenar sus modelos. La clave se guarda en este dispositivo y no se incluye en las copias de seguridad; cualquiera con acceso a tu móvil desbloqueado podría verla, por eso conviene ponerle un límite de gasto.</p>
+      </details>
+    </section>
+
     <h3 class="sec">Ajustes</h3>
     <section class="card settings">
       <label class="field-label" for="name-input">Tu nombre</label>
@@ -1307,12 +1429,13 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'sound-toggle') { state.sound = t.checked; save(true); sfx.tap(); }
+  if (t.id === 'ai-share') { state.ai = state.ai || {}; state.ai.share = t.checked; save(true); sfx.tap(); }
   if (t.id === 'import-file') {
     const f = t.files[0]; if (!f) return;
     f.text().then(txt => {
       const data = JSON.parse(txt);
       if (!data || typeof data.days !== 'object') throw new Error('formato');
-      Object.assign(state, data); save(true); render(); toast('Copia importada');
+      const key = state.ai?.key; Object.assign(state, data); if (key) state.ai = { ...(state.ai || {}), key }; save(true); render(); toast('Copia importada');
     }).catch(() => toast('El archivo no es una copia válida de Areté'));
   }
 });
@@ -1433,6 +1556,71 @@ document.addEventListener('click', e => {
     case 'cult-cat': openCultCat(a.dataset.id); break;
     case 'review': reviewFlow(S.dueCards().slice(0, 6)); break;
     case 'open-card': openCard(a.dataset.id); break;
+    case 'ai-feynman': {
+      const pill = cultById(a.dataset.id); const text = (flow?.target?.text || '').trim(); const box = $('#ai-box');
+      if (text.length < 25) { toast('Escribe primero unas frases'); break; }
+      if (!AI.aiOn()) { box.innerHTML = basicHTML(AI.basicCheck(pill, text)); sfx.tap(); break; }
+      a.disabled = true; a.innerHTML = `${spin()} Tu mentor está leyendo tu resumen…`;
+      AI.reviewSummary(pill, text).then(fb => {
+        state.summaryFb = state.summaryFb || {}; state.summaryFb[pill.id] = { ...fb, at: Date.now() };
+        state.summaries = state.summaries || {}; state.summaries[pill.id] = text; save(true);
+        const b = $('#ai-box'); if (b) { b.innerHTML = feedbackHTML(fb); sfx.success(); }
+      }).catch(e => { const b = $('#ai-box'); if (b) b.innerHTML = `<div class="ai-err">${icon('bulb')} ${esc(e.message)}</div>`; })
+        .finally(() => { const b = $('[data-action="ai-feynman"]'); if (b) { b.disabled = false; b.innerHTML = `${icon('refresh')} Revisar de nuevo`; } });
+      break;
+    }
+    case 'interest': {
+      state.interestVotes = state.interestVotes || {}; state.interestVotes[a.dataset.id] = { cat: a.dataset.cat, v: +a.dataset.v };
+      state.interest = {}; Object.values(state.interestVotes).forEach(x => { state.interest[x.cat] = (state.interest[x.cat] || 0) + x.v; });
+      save(true); $$('[data-action="interest"]').forEach(b => b.classList.toggle('on', b === a)); sfx.tap(); break;
+    }
+    case 'mentor-toggle': setTimeout(() => { state.mentorOpen = $('.mentor')?.open; }, 0); break;
+    case 'mentor-ask': {
+      if (!AI.aiOn()) { go('perfil'); setTimeout(() => $('#ai-section')?.scrollIntoView({ behavior: 'smooth' }), 100); break; }
+      if (mentorLoading) break;
+      mentorLoading = true; state.mentorOpen = true; const m = $('#mentor'); if (m) m.innerHTML = mentorHTML();
+      AI.askMentor().then(data => { AI.setMentor(data); sfx.success(); })
+        .catch(e => toast(e.message))
+        .finally(() => { mentorLoading = false; const el = $('#mentor'); if (el) el.innerHTML = mentorHTML(); });
+      break;
+    }
+    case 'mentor-rec': {
+      const t = a.dataset.tipo, id = a.dataset.id;
+      if (t === 'reto') openRecChallenge(id);
+      else if (t === 'pildora') cultureFlow(id);
+      else if (t === 'herramienta') toolFlow(id);
+      else if (t === 'practica') openPractice(id);
+      else if (t === 'tema_diario') openTheme(id);
+      break;
+    }
+    case 'mentor-q': {
+      const m = AI.getMentor() || AI.localMentor();
+      newNote({ prompt: { id: `mentor-${todayKey()}`, text: m.pregunta, theme: { id: 'mentor' } } }); break;
+    }
+    case 'rec-add': {
+      const ch = byId(CHALLENGES, a.dataset.id); const d = day();
+      const slot = d.challenges.findIndex(c => byId(CHALLENGES, c.id)?.cat === ch.cat && !c.done);
+      if (slot < 0) { toast('Ya completaste el reto de este tipo hoy'); break; }
+      d.challenges[slot] = { id: ch.id, done: false, feel: '' }; save(true);
+      $('#modal').hidden = true; go('hoy'); sfx.success(); toast('Añadido a tu ruta de hoy'); break;
+    }
+    case 'ai-save': {
+      const key = ($('#ai-key')?.value || '').trim();
+      if (!key.startsWith('sk-ant-')) { toast('La clave debe empezar por «sk-ant-»'); break; }
+      state.ai = { ...(state.ai || {}), key, share: state.ai?.share !== false }; save(true);
+      a.disabled = true; a.innerHTML = `${spin()} Comprobando…`;
+      AI.testConnection().then(msg => { toast('Mentor activado'); renderPerfil(); setTimeout(() => toast(msg), 1800); })
+        .catch(e => { toast(e.message); renderPerfil(); });
+      break;
+    }
+    case 'ai-test': {
+      a.disabled = true; a.innerHTML = `${spin()} Probando…`;
+      AI.testConnection().then(msg => toast(msg)).catch(e => toast(e.message)).finally(() => renderPerfil());
+      break;
+    }
+    case 'ai-remove':
+      if (confirm('¿Quitar la clave de este dispositivo? El mentor volverá al modo básico.')) { delete state.ai.key; save(true); renderPerfil(); toast('Clave eliminada'); }
+      break;
     case 'flag-pill': {
       state.flags = state.flags || {}; const id = a.dataset.id;
       if (state.flags[id]) delete state.flags[id]; else state.flags[id] = Date.now();
@@ -1512,7 +1700,7 @@ document.addEventListener('keydown', e => {
 
 async function exportData() {
   const name = `arete-copia-${todayKey()}.json`;
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ ...state, ai: { ...(state.ai || {}), key: undefined } }, null, 2)], { type: 'application/json' });
   const file = new File([blob], name, { type: 'application/json' });
   state.lastBackup = Date.now(); save(true);
   try {

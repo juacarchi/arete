@@ -876,3 +876,69 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 .flags-box .ic { color: var(--gold-dark); flex: none; }
 .flags-box b { font-weight: 900; }
 .flags-box p { font-size: 14px; color: var(--muted); margin-top: 2px; }
+
+/* ═════════════ Mentor IA ═════════════ */
+.spinner { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; vertical-align: -3px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.ai-btn { width: 100%; margin-top: 12px; }
+.ai-btn .ic { width: 20px; height: 20px; color: var(--violet); }
+.ai-err { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--rose) 10%, var(--surface)); color: var(--rose-dark); font-weight: 700; display: flex; gap: 8px; }
+.ai-err .ic { flex: none; }
+.fb-card { margin-top: 14px; padding: 16px; border-radius: var(--radius); background: var(--surface); border: 2px solid color-mix(in srgb, var(--violet) 40%, var(--line)); animation: rise .35s ease-out; }
+.fb-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.fb-head small { display: inline-flex; align-items: center; gap: 4px; color: var(--violet); font-weight: 800; }
+.fb-head small .ic { width: 16px; height: 16px; }
+.fb-badge { font-size: 13px; font-weight: 900; padding: 4px 12px; border-radius: 999px; color: #fff; background: var(--c); }
+.fb-list { margin-top: 10px; }
+.fb-list b { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+.fb-list ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; font-weight: 600; }
+.fb-list.ok b { color: var(--green-dark); }
+.fb-list.miss b { color: var(--orange-dark); }
+.fb-list.err b { color: var(--rose-dark); }
+.fb-tip { display: flex; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-weight: 700; }
+.fb-tip .ic { flex: none; color: var(--gold-dark); width: 20px; height: 20px; }
+.fb-better { margin-top: 10px; }
+.fb-better summary { cursor: pointer; color: var(--violet); font-weight: 800; }
+.fb-better p { font-family: var(--serif); font-style: italic; font-weight: 500; margin-top: 6px; }
+.fb-keys { list-style: none; padding: 0; margin: 6px 0 8px; display: grid; gap: 6px; font-weight: 700; color: var(--muted); }
+.fb-keys li.ok { color: var(--green-dark); }
+
+.mentor-ask { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 16px; margin: -8px 0 22px; border-radius: var(--radius); background: var(--surface); border: 2px solid color-mix(in srgb, var(--violet) 45%, var(--line)); box-shadow: 0 3px 0 color-mix(in srgb, var(--violet) 30%, var(--line)); }
+.mentor-ask b { display: block; font-weight: 900; }
+.mentor-ask small { color: var(--muted); font-weight: 700; font-size: 13px; }
+.mentor-ic { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--violet), var(--brand)); }
+.mentor-ic .ic { width: 24px; height: 24px; }
+.mentor { margin: -8px 0 22px; border-radius: var(--radius); background: var(--surface); border: 2px solid color-mix(in srgb, var(--violet) 45%, var(--line)); overflow: hidden; }
+.mentor summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; list-style: none; }
+.mentor summary::-webkit-details-marker { display: none; }
+.mentor summary small { display: block; font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: var(--violet); }
+.mentor summary b { font-weight: 800; }
+.mentor summary .chev { margin-left: auto; color: var(--muted); transition: transform .2s; }
+.mentor[open] summary .chev { transform: rotate(90deg); }
+.mentor-body { padding: 0 16px 16px; display: grid; gap: 10px; }
+.m-strength { display: flex; gap: 6px; color: var(--green-dark); font-weight: 700; }
+.m-strength .ic { flex: none; width: 20px; height: 20px; }
+.m-neglect { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--c) 12%, var(--surface)); }
+.m-neglect > .ic { color: var(--c); flex: none; }
+.m-neglect b { display: block; font-weight: 900; }
+.m-neglect small { color: var(--muted); font-weight: 700; }
+.m-recs { display: grid; gap: 8px; }
+.m-rec { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); }
+.m-rec .opt-ic { width: 38px; height: 38px; border-radius: 12px; color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, transparent); }
+.m-rec .opt-ic .ic { width: 20px; height: 20px; }
+.m-rec b { display: block; font-weight: 800; font-size: 14.5px; }
+.m-rec small { color: var(--muted); font-weight: 700; font-size: 12.5px; }
+.m-rec .chev { margin-left: auto; color: var(--muted); width: 18px; height: 18px; flex: none; }
+.m-question { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 12px; border-radius: 14px; background: var(--paper); border: 2px solid var(--paper-line); }
+.m-question .ic { color: var(--violet); flex: none; }
+.m-question small { display: block; font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.m-question b { font-family: var(--serif); font-style: italic; font-weight: 500; font-size: 17px; }
+.interest { display: grid; gap: 8px; padding: 14px; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--line); }
+.interest b { font-weight: 900; }
+.pt-why { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 800; background: rgba(255, 255, 255, .2); padding: 4px 10px; border-radius: 999px; align-self: flex-start; }
+.pt-why .ic { width: 16px; height: 16px; }
+.ai-card input[type="password"] { margin-top: 8px; }
+.ai-card a { color: var(--brand); font-weight: 800; }
+
+.ai-card input[type="password"] { width: 100%; background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 14px 16px; font: inherit; font-weight: 600; }
+.ai-card input[type="password"]:focus { outline: none; border-color: var(--brand); }

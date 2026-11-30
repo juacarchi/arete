@@ -143,7 +143,9 @@ function nextKnow() {
 function chooseFocus(k, rand) {
   const prev = (() => { const d = fromKey(k); d.setDate(d.getDate() - 1); return state.days[keyOf(d)]?.focus; })();
   const W = [0.30, 0.22, 0.16, 0.10, 0.07, 0.06, 0.05, 0.04];
-  const pool = rankedAreas().map((a, i) => [a, a === prev ? W[i] * 0.15 : W[i]]);
+  // Si tu mentor ha detectado un área descuidada, pesa más durante unos días
+  const boost = state.ai?.boost && state.ai.boost.until >= k ? state.ai.boost.area : null;
+  const pool = rankedAreas().map((a, i) => [a, (a === prev ? W[i] * 0.15 : W[i]) * (a === boost ? 2.5 : 1)]);
   let r = rand() * pool.reduce((s, [, w]) => s + w, 0);
   for (const [a, w] of pool) { if ((r -= w) <= 0) return a; }
   return pool[0][0];
@@ -201,7 +203,7 @@ function generate(k) {
   const ints = AREA_INTENTIONS[focus];
   d.intention = ints[Math.floor(rand() * ints.length)];
   d.knowId = nextKnow().id;
-  d.cultureId = nextCulture(k);
+  d.cultureId = nextCulture(k); d.cultureWhy = cultureWhy[k] || '';
   d.reviewIds = dueCards(k).slice(0, 4);
   return d;
 }
@@ -225,10 +227,21 @@ function cleanRoute(d, k) {
 }
 
 // Siguiente píldora de cultura sin leer
+// Equilibrio: dos de cada tres días, algo de un tema que te interesa; el tercero, lo que menos has explorado.
+export const cultureWhy = {};
 export function nextCulture(k = todayKey()) {
   const unread = CULTURE.filter(c => !state.read?.[c.id]);
-  const list = unread.length ? unread : CULTURE;
-  return list[hash(k) % list.length].id;
+  if (!unread.length) return CULTURE[hash(k) % CULTURE.length].id;
+  const cats = [...new Set(unread.map(c => c.cat))];
+  const readIn = c => CULTURE.filter(p => p.cat === c && state.read?.[p.id]).length;
+  const liking = c => (state.interest?.[c] || 0) * 2 + readIn(c);
+  const hasHistory = Object.keys(state.read || {}).length >= 3;
+  let cat;
+  if (hasHistory && hash(k) % 3 === 2) { cat = [...cats].sort((a, b) => readIn(a) - readIn(b))[0]; cultureWhy[k] = 'balance'; }
+  else if (hasHistory && cats.some(c => liking(c) > 0)) { cat = [...cats].sort((a, b) => liking(b) - liking(a))[hash(k) % Math.min(2, cats.length)]; cultureWhy[k] = 'like'; }
+  else { cat = cats[hash(k) % cats.length]; cultureWhy[k] = ''; }
+  const list = unread.filter(c => c.cat === cat);
+  return list[hash(k + 'p') % list.length].id;
 }
 
 export function day(k = todayKey()) {
