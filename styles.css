@@ -964,3 +964,43 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 .pref-grid .chip.on { border-color: var(--violet); color: var(--violet); background: color-mix(in srgb, var(--violet) 10%, var(--surface)); }
 #about-text, #memory-text, #dislike-text { width: 100%; margin-top: 10px; }
 .talk-portrait { font-family: var(--serif); font-size: 18.5px; line-height: 1.6; margin: 10px 0 16px; }
+
+/* ═════════════ Meditación guiada ═════════════ */
+.timer.guided .breath-wrap { width: 170px; height: 170px; }
+.timer.guided .breath { width: 150px; height: 150px; }
+.g-steps { display: flex; gap: 5px; margin: 10px 0 6px; }
+.g-steps i { width: 18px; height: 5px; border-radius: 3px; background: var(--line-strong); }
+.g-steps i.on { background: var(--green); }
+.g-text { font-family: var(--serif); font-size: 19px; line-height: 1.5; text-align: center; max-width: 420px; min-height: 86px; margin: 6px 0; }
+.g-text.pop { animation: rise .5s ease-out; }
+.voice-row { margin-top: 4px; }
+.voice-row span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ═════════════ Expresión oral ═════════════ */
+.mode-seg { margin: 10px 0 12px; }
+.mode-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.mode-seg .ic { width: 18px; height: 18px; }
+.oral-box { display: flex; align-items: center; gap: 14px; margin: 6px 0 12px; }
+.mic-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border-radius: 18px; background: var(--c); color: #fff; box-shadow: 0 4px 0 var(--cd); font-weight: 900; font-size: 16px; }
+.mic-btn:active { transform: translateY(4px); box-shadow: none; }
+.mic-dot { width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.mic-btn.rec { background: var(--rose); box-shadow: 0 4px 0 var(--rose-dark); }
+.mic-btn.rec .mic-dot { border-radius: 3px; animation: pulse 1.2s ease-in-out infinite; }
+.oral-time { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--rose); min-width: 56px; text-align: right; }
+.oral-hint { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; font-weight: 700; color: var(--muted); padding: 10px 12px; border-radius: 12px; background: var(--surface-2); margin-bottom: 10px; }
+.oral-hint .ic { flex: none; color: var(--gold-dark); width: 18px; height: 18px; }
+.oral-hint b { color: var(--text); }
+.oral-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.oral-stats span { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--c) 12%, var(--surface)); color: var(--text); }
+.oral-stats span .ic { width: 15px; height: 15px; }
+.oral-stats span.warn { background: color-mix(in srgb, var(--orange) 16%, var(--surface)); color: var(--orange-dark); }
+#oral-audio { width: 100%; margin-top: 8px; }
+#oral-audio[hidden] { display: none; }
+.fb-oral { margin-top: 12px; padding-top: 12px; border-top: 2px dashed var(--line); }
+.fb-oral > b { display: flex; align-items: center; gap: 6px; font-weight: 900; color: var(--violet); }
+.fb-oral > b .ic { width: 18px; height: 18px; }
+.fb-oral p { margin-top: 6px; font-weight: 600; }
+.fb-oral p span { display: block; font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.oral-invite { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--muted); font-weight: 700; margin: -4px 0 14px; }
+.oral-invite .ic { flex: none; color: var(--c, var(--brand)); width: 20px; height: 20px; }
+.oral-invite b { color: var(--text); }

@@ -204,6 +204,7 @@ export const TAGS = {
   p16: ['conexion'], p17: ['conexion', 'coraje'], p18: ['disciplina', 'serenidad'], p19: ['disciplina', 'proposito'],
   p20: ['disciplina', 'serenidad'], p21: ['presencia', 'autocompasion'], p22: ['proposito', 'juicio'],
   p23: ['autocompasion', 'proposito'], p24: ['disciplina', 'serenidad'],
+  p25: ['coraje', 'conexion'], p26: ['conexion', 'juicio'], m22: ['presencia', 'disciplina'], e23: ['serenidad', 'presencia'],
   // Preguntas del día
   r1: ['coraje', 'disciplina'], r2: ['proposito'], r3: ['juicio', 'autocompasion'], r4: ['juicio'], r5: ['coraje'],
   r6: ['coraje'], r7: ['proposito'], r8: ['autocompasion', 'juicio'], r9: ['conexion'], r10: ['disciplina'],

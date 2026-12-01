@@ -20,6 +20,7 @@ export const sfx = {
   success() { if (!state.sound) return; tone(784, 0, 0.18); tone(1047, 0.1, 0.35); },
   levelUp() { if (!state.sound) return; [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.4, 0.16)); },
   bell()    { if (!state.sound) return; tone(528, 0, 3.5, 0.22); tone(792, 0, 3, 0.1); },
+  chime()   { if (!state.sound) return; tone(660, 0, 1.6, 0.1); tone(990, 0.05, 1.2, 0.05); },
 };
 
 export function haptic(ms = 12) {

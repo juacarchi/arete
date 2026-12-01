@@ -103,7 +103,24 @@ const FEYNMAN_SCHEMA = {
   additionalProperties: false,
 };
 
-export async function reviewSummary(pill, summary) {
+const ORAL_SCHEMA = {
+  ...FEYNMAN_SCHEMA,
+  properties: {
+    ...FEYNMAN_SCHEMA.properties,
+    oral: {
+      type: 'object',
+      properties: {
+        estructura: { type: 'string' },
+        claridad: { type: 'string' },
+        muletillas: { type: 'string' },
+        consejo_oral: { type: 'string' },
+      },
+      required: ['estructura', 'claridad', 'muletillas', 'consejo_oral'], additionalProperties: false,
+    },
+  },
+  required: [...FEYNMAN_SCHEMA.required, 'oral'],
+};
+export async function reviewSummary(pill, summary, oral = null) {
   const text = pill.sections.map(s => `## ${s.h}\n${s.p.join('\n')}`).join('\n\n');
   const system = `Eres el mentor de aprendizaje de Areté, una app personal de crecimiento. El usuario acaba de leer una lectura breve y la ha resumido con sus propias palabras, sin mirar el texto (técnica Feynman). Tu tarea es ayudarle a recordar mejor.
 
@@ -116,8 +133,13 @@ Reglas:
 - No penalices el estilo ni la ortografía: lo importante es la comprensión.
 - Tutea, en español de España, con calidez y honestidad. Sin halagos vacíos.
 ${aboutText() ? `\nSobre el usuario:\n${aboutText()}` : ''}`;
+  const oralRules = oral ? `
+
+Además, el usuario está trabajando su EXPRESIÓN ORAL: esta vez lo ha contado en voz alta y lo que recibes es la transcripción automática (puede tener errores de reconocimiento y no recoge la entonación ni las pausas; no le culpes de eso).
+Duración: ${Math.round(oral.secs)} s · ${oral.words} palabras · ${oral.wpm} palabras por minuto · muletillas detectadas: ${oral.fillerCount ? Object.entries(oral.fillers).map(([f, n]) => `${f} ×${n}`).join(', ') : 'ninguna'} (el reconocimiento suele omitir «eh» y «em», así que pueden ser más).
+En "oral": "estructura" (¿tiene inicio, desarrollo y cierre? ¿engancha al principio?), "claridad" (¿se entiende a la primera? ¿frases demasiado largas?), "muletillas" (qué repite y cómo sustituirlo por pausas), "consejo_oral" (un ejercicio concreto para la próxima vez). Una o dos frases cada uno, concretas y amables.` : '';
   const prompt = `LECTURA: «${pill.title}»\n\n${text}\n\nIDEAS CLAVE:\n${pill.keys.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\nRESUMEN DEL USUARIO:\n«${summary}»`;
-  return askJSON({ system, prompt, schema: FEYNMAN_SCHEMA, effort: 'medium' });
+  return askJSON({ system: system + oralRules, prompt, schema: oral ? ORAL_SCHEMA : FEYNMAN_SCHEMA, effort: 'medium' });
 }
 
 /* ═════════════ 2. Señales locales: avances, gustos y lo abandonado ═════════════ */
@@ -334,6 +356,7 @@ ACTIVIDAD (últimos 14 días)
 - Ánimo medio (1-5): ${s.avgMood ? s.avgMood.toFixed(1) : 'sin datos'}
 - Cultura por tema (leídas/total, interés declarado, aciertos/preguntas): ${Object.entries(s.cats).map(([c, v]) => `${CULT_CATS[c].name} ${v.read}/${v.total}, interés ${v.interest}, ${v.ok}/${v.q}`).join('; ')}
 - Herramientas usadas (usos, bajada media del malestar): ${Object.entries(s.toolStats).map(([id, v]) => `${TOOLS.find(t => t.id === id)?.title} ${v.uses}, ${(v.drop / v.uses).toFixed(1)}`).join('; ') || 'ninguna'}
+- Expresión oral (quiere mejorarla; píldoras contadas en voz alta): ${(state.oral || []).length ? `${state.oral.length} veces; últimas: ${state.oral.slice(-5).map(o => `${o.wpm} ppm, ${o.perMin} muletillas/min`).join(' | ')}` : 'todavía no lo ha probado'}
 - Libros leídos: ${[...(state.library || []), ...Object.values(state.bookStatus || {})].filter(b => b.status === 'read').length}
 
 ESCRITOS RECIENTES

@@ -5,12 +5,14 @@ import { GUIDES, TYPES } from './guides.js';
 import { CULTURE, CULT_CATS, readingMinutes } from './culture.js';
 import { TOOLS, FEELINGS } from './tools.js';
 import * as AI from './ai.js';
+import { GUIDED, speak, stopSpeaking } from './meditations.js';
+import * as Oral from './oral.js';
 import { AREAS, AREA_IDS, ASSESSMENT, LIKERT, VALUES, KNOW, CHECKIN, CHECKIN_SCALE, AREA_INTENTIONS, DOMAINS, TRENDS } from './eudaimonia.js';
 import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -149,6 +151,11 @@ function feedbackHTML(fb) {
       ${list('Te faltó', fb.falta, 'miss')}
       ${list('Ojo, esto no es así', fb.errores, 'err')}
       ${fb.consejo ? `<p class="fb-tip">${icon('bulb')} ${esc(fb.consejo)}</p>` : ''}
+      ${fb.oral ? `<div class="fb-oral"><b>${icon('wave')} Tu expresión oral</b>
+        <p><span>Estructura</span>${esc(fb.oral.estructura)}</p>
+        <p><span>Claridad</span>${esc(fb.oral.claridad)}</p>
+        <p><span>Muletillas</span>${esc(fb.oral.muletillas)}</p>
+        <p class="fb-tip">${icon('target')} ${esc(fb.oral.consejo_oral)}</p></div>` : ''}
       ${fb.version_mejorada ? `<details class="fb-better"><summary>Ver una versión más completa</summary><p>${esc(fb.version_mejorada)}</p></details>` : ''}
     </div>`;
 }
@@ -307,6 +314,25 @@ function talkFlow() {
   }).catch(e => { toast(e.message); closeFlow(); });
 }
 
+/* ── Expresión oral ── */
+let oralSession = null, recording = false;
+const fmtSecs = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function oralStatsHTML(st) {
+  const fl = Object.entries(st.fillers || {});
+  return `
+    <div class="oral-stats">
+      <span>${icon('timer')} ${fmtSecs(st.secs)}</span>
+      <span>${st.words} palabras</span>
+      ${st.wpm ? `<span>${st.wpm} palabras/min</span>` : ''}
+      <span class="${st.fillerCount > 3 ? 'warn' : ''}">${st.fillerCount} muletilla${st.fillerCount === 1 ? '' : 's'}</span>
+    </div>
+    <p class="muted small">${Oral.paceLabel(st.wpm)}${fl.length ? ` Repites: ${fl.map(([f, n]) => `«${f}» ×${n}`).join(', ')}.` : ''} La transcripción suele omitir «eh» y «em».</p>`;
+}
+function stopOralAll() {
+  if (oralSession) { clearInterval(oralSession.iv); Oral.stopRecognition(); oralSession = null; }
+  if (recording) { Oral.stopRecording(); recording = false; }
+}
+
 /* ═════════════ Motor de flujos (una cosa por pantalla) ═════════════ */
 let flow = null;
 
@@ -348,7 +374,7 @@ function flowNext() {
   else flow.onDone();
 }
 function closeFlow() {
-  stopTimer();
+  stopTimer(); stopOralAll();
   const scrollNext = flow?.celebrated;
   flow = null; editingNote = null;
   const el = $('#flow'); el.hidden = true; el.innerHTML = '';
@@ -835,6 +861,20 @@ function renderPildoras() {
       </details>
     </section>
 
+    ${(state.oral || []).length ? (() => {
+      const o = state.oral; const last = o.slice(-5); const prev = o.slice(-10, -5);
+      const avg = (l, k) => l.length ? l.reduce((s, x) => s + (x[k] || 0), 0) / l.length : 0;
+      const fNow = avg(last, 'perMin'), fBefore = avg(prev, 'perMin');
+      return `<section class="card oral-card">
+        <div class="row between"><b>${icon('wave')} Tu expresión oral</b><span class="muted small">${o.length} ${o.length === 1 ? 'vez' : 'veces'} contado en voz alta</span></div>
+        <div class="mem-stats">
+          <div><b>${Math.round(avg(last, 'wpm')) || '—'}</b><small>palabras/min</small></div>
+          <div><b>${fNow.toFixed(1)}</b><small>muletillas/min</small></div>
+          <div><b>${fmtSecs(avg(last, 'secs'))}</b><small>duración media</small></div>
+        </div>
+        <p class="muted small" style="margin-top:8px">${prev.length ? (fNow < fBefore ? `Vas a mejor: usas menos muletillas que antes (${fBefore.toFixed(1)} por minuto).` : fNow > fBefore ? 'Últimamente usas más muletillas. Prueba a hacer una pausa en su lugar.' : 'Te mantienes estable.') : 'Cuenta unas cuantas píldoras más en voz alta para ver tu evolución.'} Un ritmo natural ronda las 120-160 palabras por minuto.</p>
+      </section>`; })() : `<p class="oral-invite">${icon('wave')} ¿Quieres mejorar tu expresión oral? En cada píldora puedes elegir <b>«Contarlo en voz alta»</b>.</p>`}
+
     ${cards.length ? `
     <h3 class="sec">Mis fichas</h3>
     <div class="fichas">
@@ -961,7 +1001,7 @@ function cultureFlow(id) {
   const p = cultById(id); if (!p) return;
   const d = day(); const isDaily = id === d.cultureId; const firstRead = !state.read?.[id];
   const C = CULT_CATS[p.cat];
-  const sum = { text: state.summaries?.[id] || '' };
+  const sum = { text: state.summaries?.[id] || '', mode: state.oralDefault || 'write' };
   openFlow({
     target: sum, color: C.color, qa: {},
     steps: [
@@ -976,8 +1016,21 @@ function cultureFlow(id) {
       { html: () => `
           <div class="eyebrow">Técnica Feynman</div>
           <h2 class="step-title">Explícalo con tus palabras</h2>
-          <p class="step-sub">Sin mirar el texto, cuéntalo en dos o tres frases como si se lo explicaras a un amigo. No importa que no sea perfecto: el esfuerzo de recordar es lo que fija la memoria.</p>
-          <textarea class="tall" data-fbind="text" autofocus placeholder="Lo más importante es que…">${esc(sum.text)}</textarea>
+          <div class="seg2 mode-seg">
+            <button class="${sum.mode !== 'voice' ? 'on' : ''}" data-action="sum-mode" data-m="write">${icon('pen')} Escribirlo</button>
+            <button class="${sum.mode === 'voice' ? 'on' : ''}" data-action="sum-mode" data-m="voice">${icon('wave')} Contarlo en voz alta</button>
+          </div>
+          ${sum.mode === 'voice' ? `
+            <p class="step-sub">Sin mirar el texto, cuéntalo en voz alta como si se lo explicaras a un amigo: de qué va, lo más importante y por qué te llama la atención. Uno o dos minutos.</p>
+            <div class="oral-box">
+              <button class="mic-btn ${oralSession ? 'rec' : ''}" data-action="oral-toggle"><span class="mic-dot"></span><b>${oralSession ? 'He terminado' : 'Empezar a contarlo'}</b></button>
+              <span class="oral-time" id="oral-time">${oralSession ? fmtSecs((Date.now() - oralSession.start) / 1000) : ''}</span>
+            </div>
+            ${Oral.canRecognize() ? '' : `<p class="oral-hint">${icon('bulb')} Al empezar se abrirá el teclado: toca el <b>micrófono del teclado</b> y habla. Cuando acabes, pulsa «He terminado». Tu iPhone transcribe lo que dices.</p>`}`
+          : '<p class="step-sub">Sin mirar el texto, cuéntalo en dos o tres frases como si se lo explicaras a un amigo. No importa que no sea perfecto: el esfuerzo de recordar es lo que fija la memoria.</p>'}
+          <textarea class="tall" data-fbind="text" ${sum.mode === 'voice' ? '' : 'autofocus'} placeholder="${sum.mode === 'voice' ? 'Aquí aparecerá lo que digas. Puedes corregirlo después.' : 'Lo más importante es que…'}">${esc(sum.text)}</textarea>
+          <div id="oral-stats">${sum.mode === 'voice' && sum.oral ? oralStatsHTML(sum.oral) : ''}</div>
+          ${sum.mode === 'voice' && Oral.canRecord() ? `<button class="link" data-action="oral-record">${icon('wave')} ${recording ? 'Parar la grabación' : 'Grabarme para escucharme'}</button><audio id="oral-audio" controls ${sum.audio ? '' : 'hidden'} src="${sum.audio || ''}"></audio>` : ''}
           <p class="muted small" id="charcount">${(sum.text || '').trim().length >= 25 ? '✓ Perfecto' : 'Unas pocas frases bastan'}</p>
           <button class="btn full ai-btn" data-action="ai-feynman" data-id="${p.id}">${icon('spark')} ${AI.aiOn() ? 'Revisar con mi mentor IA' : 'Comprobar mi resumen'}</button>
           <div id="ai-box">${state.summaryFb?.[p.id] && state.summaries?.[p.id] === sum.text ? feedbackHTML(state.summaryFb[p.id]) : ''}</div>`,
@@ -996,6 +1049,7 @@ function cultureFlow(id) {
     ],
     onDone: () => {
       state.summaries = state.summaries || {}; state.summaries[id] = (sum.text || '').trim();
+      if (sum.mode === 'voice' && sum.oral) { state.oral = state.oral || []; state.oral.push({ date: todayKey(), pill: id, ...sum.oral }); state.oral = state.oral.slice(-60); }
       if (firstRead) {
         state.quizStats = state.quizStats || {}; const qs = state.quizStats[p.cat] = state.quizStats[p.cat] || { ok: 0, total: 0 };
         p.quiz.forEach((Q, qi) => { qs.total++; if (flow.qa[`q${qi}`] === Q.a) qs.ok++; });
@@ -1217,24 +1271,38 @@ function startTimer(id) {
   const total = p.minutes * 60;
   const phases = p.breath ? [['Inhala', p.breath[0], 1], ['Sostén', p.breath[1], 1], ['Exhala', p.breath[2], .55], ['Sostén', p.breath[3], .55]].filter(x => x[1] > 0) : null;
   const cycle = phases ? phases.reduce((a, x) => a + x[1], 0) : 0;
-  timer = { left: total, running: true, last: -1 };
+  const guide = GUIDED[p.id];
+  timer = { left: total, running: true, last: -1, step: -1 };
   $('#modal-body').innerHTML = `
     <h2>${esc(p.title)}</h2>
-    <div class="timer">
+    <div class="timer ${guide ? 'guided' : ''}">
       <div class="breath-wrap"><div class="breath ${phases ? '' : 'idle'}" id="breath"></div></div>
-      <div class="t-phase" id="tphase">${phases ? '' : 'Respira. Vuelve al presente.'}</div>
+      ${guide ? `<div class="g-steps">${guide.map((_, i) => `<i data-g="${i}"></i>`).join('')}</div><p class="g-text" id="gtext"></p>` : ''}
+      <div class="t-phase" id="tphase">${phases ? '' : guide ? '' : 'Respira. Vuelve al presente.'}</div>
       <div class="t-time" id="ttime"></div>
     </div>
+    ${guide && window.speechSynthesis ? `<label class="switch-row voice-row"><span>${icon('wave')} Voz guía</span><input type="checkbox" id="voice-toggle" ${state.voiceGuide !== false ? 'checked' : ''}><i></i></label>` : ''}
     <div class="sheet-actions"><button class="btn" data-action="pause-timer">Pausa</button><button class="btn" data-action="close-modal">Terminar</button></div>`;
   const tick = () => {
     if (!timer) return;
+    const el = total - timer.left;
     $('#ttime').textContent = `${Math.floor(timer.left / 60)}:${String(timer.left % 60).padStart(2, '0')}`;
     if (phases) {
-      let t = (total - timer.left) % cycle, idx = 0;
+      let t = el % cycle, idx = 0;
       while (t >= phases[idx][1]) { t -= phases[idx][1]; idx++; }
       const [label, secs, scale] = phases[idx];
       $('#tphase').textContent = `${label} · ${secs - t}`;
       if (idx !== timer.last) { const b = $('#breath'); b.style.transitionDuration = `${secs}s`; b.style.transform = `scale(${scale})`; timer.last = idx; }
+    }
+    if (guide) {
+      let gi = 0; guide.forEach(([t], i) => { if (el >= t) gi = i; });
+      if (gi !== timer.step) {
+        timer.step = gi;
+        const g = $('#gtext'); g.textContent = guide[gi][1]; g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop');
+        $$('[data-g]').forEach(x => x.classList.toggle('on', +x.dataset.g <= gi));
+        if (gi > 0) sfx.chime();
+        if (state.voiceGuide !== false) speak(guide[gi][1]);
+      }
     }
     if (timer.left <= 0) {
       stopTimer(); sfx.bell(); if (p.id !== 'sos') markPractice(p.id);
@@ -1245,7 +1313,7 @@ function startTimer(id) {
   };
   tick(); timer.iv = setInterval(tick, 1000);
 }
-function stopTimer() { if (timer) { clearInterval(timer.iv); timer = null; } }
+function stopTimer() { if (timer) { clearInterval(timer.iv); timer = null; } stopSpeaking(); }
 
 /* ═════════════ PERFIL ═════════════ */
 function renderPerfil() {
@@ -1521,6 +1589,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'sound-toggle') { state.sound = t.checked; save(true); sfx.tap(); }
+  if (t.id === 'voice-toggle') { state.voiceGuide = t.checked; save(true); if (!t.checked) stopSpeaking(); else if ($('#gtext')) speak($('#gtext').textContent); }
   if (t.id === 'ai-share') { state.ai = state.ai || {}; state.ai.share = t.checked; save(true); sfx.tap(); }
   if (t.id === 'import-file') {
     const f = t.files[0]; if (!f) return;
@@ -1671,12 +1740,51 @@ document.addEventListener('click', e => {
       const why = [$('[data-action="dislike-reason"].on')?.dataset.r, $('#dislike-text').value.trim()].filter(Boolean).join('. ');
       AI.rateRec(a.dataset.date, { tipo: a.dataset.tipo, id: a.dataset.id }, -1, why); $('#modal').hidden = true; toast('Anotado'); break;
     }
+    case 'sum-mode': {
+      if (oralSession) stopOralAll();
+      flow.target.mode = a.dataset.m; state.oralDefault = a.dataset.m; save(); drawFlow(0); break;
+    }
+    case 'oral-toggle': {
+      const sum = flow.target;
+      if (!oralSession) {
+        oralSession = { start: Date.now() };
+        oralSession.iv = setInterval(() => { const t = $('#oral-time'); if (t && oralSession) t.textContent = fmtSecs((Date.now() - oralSession.start) / 1000); }, 500);
+        const ta = $('textarea[data-fbind="text"]');
+        const ok = Oral.canRecognize() && Oral.startRecognition({
+          base: sum.text,
+          onText: txt => { sum.text = txt; if (ta) ta.value = txt; refreshCTA(); },
+          onFail: () => { toast('La transcripción automática no está disponible aquí: usa el micrófono del teclado'); ta?.focus(); },
+        });
+        if (!ok) ta?.focus();
+        a.classList.add('rec'); a.querySelector('b').textContent = 'He terminado'; sfx.tap();
+      } else {
+        const secs = (Date.now() - oralSession.start) / 1000;
+        clearInterval(oralSession.iv);
+        if (Oral.canRecognize()) { const t = Oral.stopRecognition(); if (t) sum.text = t; }
+        oralSession = null;
+        sum.text = ($('textarea[data-fbind="text"]')?.value || sum.text || '').trim();
+        sum.oral = Oral.oralStats(sum.text, secs);
+        drawFlow(0); sfx.success();
+      }
+      break;
+    }
+    case 'oral-record': {
+      const sum = flow.target;
+      if (!recording) {
+        Oral.startRecording().then(() => { recording = true; a.innerHTML = `${icon('wave')} Parar la grabación`; sfx.tap(); })
+          .catch(() => toast('Tu iPhone no permite grabar dentro de la app. Puedes usar la app Notas de voz.'));
+      } else {
+        recording = false;
+        Oral.stopRecording().then(url => { if (url) { sum.audio = url; const au = $('#oral-audio'); if (au) { au.src = url; au.hidden = false; } } a.innerHTML = `${icon('wave')} Grabarme otra vez`; });
+      }
+      break;
+    }
     case 'ai-feynman': {
       const pill = cultById(a.dataset.id); const text = (flow?.target?.text || '').trim(); const box = $('#ai-box');
       if (text.length < 25) { toast('Escribe primero unas frases'); break; }
       if (!AI.aiOn()) { box.innerHTML = basicHTML(AI.basicCheck(pill, text)); sfx.tap(); break; }
       a.disabled = true; a.innerHTML = `${spin()} Tu mentor está leyendo tu resumen…`;
-      AI.reviewSummary(pill, text).then(fb => {
+      AI.reviewSummary(pill, text, flow.target.mode === 'voice' && flow.target.oral ? flow.target.oral : null).then(fb => {
         state.summaryFb = state.summaryFb || {}; state.summaryFb[pill.id] = { ...fb, at: Date.now() };
         state.summaries = state.summaries || {}; state.summaries[pill.id] = text; save(true);
         const b = $('#ai-box'); if (b) { b.innerHTML = feedbackHTML(fb); sfx.success(); }
@@ -1785,7 +1893,7 @@ document.addEventListener('click', e => {
     }
     case 'open-practice': openPractice(a.dataset.id); break;
     case 'start-timer': startTimer(a.dataset.id); break;
-    case 'pause-timer': if (timer) { timer.running = !timer.running; a.textContent = timer.running ? 'Pausa' : 'Continuar'; } break;
+    case 'pause-timer': if (timer) { timer.running = !timer.running; a.textContent = timer.running ? 'Pausa' : 'Continuar'; if (!timer.running) stopSpeaking(); } break;
     case 'mark-practice': markPractice(a.dataset.id); a.textContent = '✓ Hecha hoy'; a.disabled = true; break;
     case 'close-modal': closeModal(); break;
 
