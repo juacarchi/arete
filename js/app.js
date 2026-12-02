@@ -7,12 +7,13 @@ import { TOOLS, FEELINGS } from './tools.js';
 import * as AI from './ai.js';
 import { GUIDED, speak, stopSpeaking } from './meditations.js';
 import * as Oral from './oral.js';
+import * as P from './progress.js';
 import { AREAS, AREA_IDS, ASSESSMENT, LIKERT, VALUES, KNOW, CHECKIN, CHECKIN_SCALE, AREA_INTENTIONS, DOMAINS, TRENDS } from './eudaimonia.js';
 import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '13';
+const APP_VERSION = '14';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -333,6 +334,52 @@ function stopOralAll() {
   if (recording) { Oral.stopRecording(); recording = false; }
 }
 
+/* ── Entrenamiento: lo que ganas al hacer cosas ── */
+function gainsBetween(b = { areas: {}, mind: {} }, a = { areas: {}, mind: {} }) {
+  const out = [];
+  AREA_IDS.forEach(k => { const d = (a.areas[k] || 0) - (b.areas[k] || 0); if (d > 0) out.push({ k, name: AREAS[k].name, color: AREAS[k].color, d, up: P.levelOf(a.areas[k]) > P.levelOf(b.areas[k]), lvl: P.levelOf(a.areas[k]) }); });
+  Object.keys(P.MIND).forEach(k => { const d = (a.mind[k] || 0) - (b.mind[k] || 0); if (d > 0) out.push({ k, name: P.MIND[k], color: 'teal', d, up: P.levelOf(a.mind[k]) > P.levelOf(b.mind[k]), lvl: P.levelOf(a.mind[k]) }); });
+  return out.sort((x, y) => y.d - x.d);
+}
+function gainsHTML(g) {
+  if (!g.length) return '';
+  return `<div class="gains">${g.map(x => `<span class="gain c-${x.color}">+${x.d} ${esc(x.name)}</span>`).join('')}</div>
+    ${g.filter(x => x.up).map(x => `<div class="banner area-up c-${x.color}">${icon('spark')}<div><b>Tu ${esc(x.name.toLowerCase())} sube a nivel ${x.lvl}</b><small>Así se construye el carácter: con práctica.</small></div></div>`).join('')}`;
+}
+function areteHTML() {
+  const all = P.allTime(), wk = P.week(), pw = P.prevWeek();
+  const sum = o => Object.values(o.areas).reduce((s, x) => s + x, 0) + Object.values(o.mind).reduce((s, x) => s + x, 0);
+  const wkT = sum(wk), pwT = sum(pw);
+  const ser = P.series(21); const max = Math.max(4, ...ser.map(x => x.total));
+  const areaRow = (k, name, color, iconName, pts, wpts) => { const lvl = P.levelOf(pts); const from = P.nextLevelAt(lvl - 1), to = P.nextLevelAt(lvl); return `
+    <div class="vrow"><span class="opt-ic c-${color}">${icon(iconName)}</span>
+      <div><div class="row between"><b>${esc(name)} <span class="lvl-pill">Nv ${lvl}</span></b><span class="muted small">${wpts ? `+${wpts} esta semana` : ''}</span></div>
+      <div class="bar"><i class="c-${color}" style="width:${Math.round(100 * ((pts || 0) - from) / (to - from))}%"></i></div></div></div>`; };
+  return `
+    <section class="card arete-card">
+      <p class="muted small">Areté es excelencia en dos dimensiones: tu <b>carácter</b>, que se entrena con hábitos, y tu <b>mente</b>, que se cultiva aprendiendo. Todo lo que haces en la app suma aquí, sin esperar al test.</p>
+
+      <div class="week-chart">
+        <div class="row between"><b>Tu entrenamiento</b><span class="muted small">${wkT} puntos esta semana${pwT ? ` · ${wkT >= pwT ? '+' : ''}${wkT - pwT} vs la anterior` : ''}</span></div>
+        <div class="bars">${ser.map(x => `<i class="${x.k === P.today() ? 'today' : ''}" style="height:${Math.max(4, Math.round(100 * x.total / max))}%" title="${x.k}: ${x.total}"></i>`).join('')}</div>
+        <div class="bars-lbl"><span>hace 3 semanas</span><span>hoy</span></div>
+      </div>
+
+      <h4 class="arete-h">${icon('shield')} Carácter</h4>
+      <div class="radar-wrap small">${radarSVG(P.trainingShape(), state.profile.assessed ? state.profile.scores : null)}</div>
+      <p class="muted small center">Relleno: lo que has entrenado en las últimas 4 semanas${state.profile.assessed ? ' · Línea discontinua: cómo te sientes según el test' : ''}.</p>
+      ${AREA_IDS.slice().sort((x, y) => (all.areas[y] || 0) - (all.areas[x] || 0)).map(k => areaRow(k, AREAS[k].name, AREAS[k].color, AREAS[k].icon, all.areas[k], wk.areas[k])).join('')}
+
+      <h4 class="arete-h">${icon('brain')} Mente</h4>
+      ${areaRow('cultura', 'Cultura', 'teal', 'book', all.mind.cultura, wk.mind.cultura)}
+      ${areaRow('memoria', 'Memoria', 'teal', 'refresh', all.mind.memoria, wk.mind.memoria)}
+      ${areaRow('oral', 'Expresión oral', 'teal', 'wave', all.mind.oral, wk.mind.oral)}
+      ${areaRow('escritura', 'Escritura', 'teal', 'pen', all.mind.escritura, wk.mind.escritura)}
+      <div class="breadth">${P.cultureBreadth().map(c => `<div title="${esc(c.name)}"><i class="c-${c.color}" style="height:${Math.round(100 * c.read / c.total)}%"></i><small>${esc(c.name.slice(0, 4))}</small></div>`).join('')}</div>
+      <p class="muted small center">Amplitud de tu cultura por temas</p>
+    </section>`;
+}
+
 /* ═════════════ Motor de flujos (una cosa por pantalla) ═════════════ */
 let flow = null;
 
@@ -346,9 +393,10 @@ function drawFlow(dir = 1) {
   const st = flow.steps[flow.i];
   const valid = st.valid ? st.valid() : true;
   $('#flow').innerHTML = `
-    <header class="flow-head">
+    <header class="flow-head ${flow.steps.length > 1 ? 'with-back' : ''}">
       <button class="icon-btn" data-action="flow-close" aria-label="Cerrar">${icon('close')}</button>
-      ${flow.steps.length > 1 ? `<div class="flow-bar"><i style="width:${100 * flow.i / flow.steps.length}%"></i></div>` : '<div></div>'}
+      ${flow.steps.length > 1 ? `<div class="flow-bar"><i style="width:${100 * flow.i / flow.steps.length}%"></i></div>
+      <button class="icon-btn back-btn" data-action="flow-back" aria-label="Pregunta anterior" ${flow.i === 0 ? 'disabled' : ''}>${icon('back')}</button>` : '<div></div>'}
     </header>
     <div class="flow-body ${dir > 0 ? 'in-right' : dir < 0 ? 'in-left' : ''}">${st.html()}</div>
     <footer class="flow-foot">
@@ -384,7 +432,7 @@ function closeFlow() {
 }
 
 /* ── Recompensas ── */
-function snapshot() { const d = day(); return { total: S.totalXP(), dayXP: S.dayXP(d), perfect: S.isPerfect(d), active: S.isActive(d) }; }
+function snapshot() { const d = day(); return { total: S.totalXP(), dayXP: S.dayXP(d), perfect: S.isPerfect(d), active: S.isActive(d), pts: P.allTime() }; }
 
 function completeMission(mutate, meta) {
   const snap = snapshot();
@@ -406,12 +454,14 @@ function celebrate(before, { title, icon: ic, color }) {
   const goalB = Math.min(100, 100 * before.dayXP / DAILY_GOAL), goalA = Math.min(100, 100 * after.dayXP / DAILY_GOAL);
   const goalReached = before.dayXP < DAILY_GOAL && after.dayXP >= DAILY_GOAL;
   flow.celebrated = true;
+  const gains = gainsBetween(before.pts, after.pts);
 
   $('#flow').innerHTML = `
     <div class="flow-body celebrate">
       <div class="burst c-${color}">${icon(ic)}</div>
       <h1>${title}</h1>
       <p class="muted">${esc(praise())}</p>
+      ${gainsHTML(gains)}
       <div class="rewards">
         <div class="reward r-xp"><small>XP</small><b>+${gained}</b></div>
         ${streakNow ? `<div class="reward r-flame"><small>Racha</small><b>${icon('flame')}${st.cur}</b></div>` : ''}
@@ -1257,7 +1307,7 @@ function markPractice(id) {
   const lvB = S.levelInfo().lvl;
   d.practices.push(id); save(true);
   sfx.success(); haptic(20);
-  toast(`Práctica completada · +${XP.practice} XP`);
+  toast(`Práctica completada · +${XP.practice} XP · entrenas ${P.areaName({ pr1: 'serenidad', pr2: 'juicio', pr3: 'juicio', pr4: 'juicio', pr5: 'proposito', pr6: 'conexion', pr7: 'serenidad', pr8: 'serenidad', pr9: 'presencia', pr10: 'presencia', pr11: 'conexion', pr12: 'serenidad', pr13: 'juicio', pr14: 'autocompasion', pr15: 'proposito', pr16: 'proposito' }[id] || '').toLowerCase()}`);
   if (S.levelInfo().lvl > lvB) { confetti(); setTimeout(() => toast(`¡Nivel ${S.levelInfo().lvl}: ${S.levelInfo().title}!`), 1500); }
   S.checkAchievements().forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 2800));
   renderHud();
@@ -1335,7 +1385,10 @@ function renderPerfil() {
       <div class="bar thick"><i style="width:${Math.round(lv.pct * 100)}%"></i></div>
     </section>
 
-    <h3 class="sec">Tu mapa de eudaimonía</h3>
+    <h3 class="sec">Tu areté</h3>
+    ${areteHTML()}
+
+    <h3 class="sec">Cómo te sientes (test)</h3>
     <section class="card map-card">
       ${state.profile.assessed ? `
         <div class="radar-wrap small">${radarSVG(state.profile.scores, state.profile.history.length > 1 ? state.profile.history.at(-2).scores : null)}</div>
@@ -1625,6 +1678,7 @@ document.addEventListener('click', e => {
 
     // Flujos
     case 'flow-next': flowNext(); break;
+    case 'flow-back': if (flow && flow.i > 0) { stopOralAll(); flow.i--; sfx.tap(); drawFlow(-1); } break;
     case 'flow-close': closeFlow(); break;
     case 'flow-secondary': closeFlow(); break;
     case 'opt': {
