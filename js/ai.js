@@ -14,7 +14,14 @@ import { JOURNAL } from './journal.js';
 
 // SDK oficial de Anthropic para JavaScript, cargado como módulo ES (versión fija)
 const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm';
-export const MODEL = 'claude-opus-5-5';
+// Tres niveles. El económico es el predeterminado: unas 40 veces más barato que el máximo.
+export const TIERS = {
+  eco: { model: 'claude-haiku-5-5', name: 'Económico', label: 'Claude Haiku 5.5', price: [0.10, 0.50], est: 'menos de 0,1 céntimos por consejo' },
+  std: { model: 'claude-sonnet-5-5', name: 'Equilibrado', label: 'Claude Sonnet 5.5', price: [2, 10], est: 'unos 1-2 céntimos por consejo' },
+  max: { model: 'claude-opus-5-5', name: 'Máximo', label: 'Claude Opus 5.5', price: [4, 20], est: 'unos 2-4 céntimos por consejo' },
+};
+export const tier = () => TIERS[state.ai?.tier] || TIERS.eco;
+export const MODEL = TIERS.eco.model;
 
 export const aiOn = () => !!state.ai?.key;
 let sdk = null;
@@ -40,36 +47,52 @@ function friendly(err, Anthropic) {
   return 'No se pudo completar: ' + (err?.message || 'error desconocido');
 }
 
-// Una llamada a Claude que devuelve JSON validado contra un esquema
-async function askJSON({ system, prompt, schema, effort = 'medium' }) {
+// Una llamada a Claude que devuelve JSON validado contra un esquema, con el coste medido
+async function askJSON({ system, prompt, schema, effort = 'low', task = 'otro', forceTier = null }) {
   let Anthropic;
+  const t = forceTier ? TIERS[forceTier] : tier();
   try {
     const c = await getClient(); Anthropic = c.Anthropic;
-    const res = await c.client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+    const params = {
+      model: t.model,
+      max_tokens: 8000,
       system,
       messages: [{ role: 'user', content: prompt }],
       output_config: { effort, format: { type: 'json_schema', schema } },
-    });
+    };
+    // Haiku no admite reintento automático en otro modelo; Sonnet y Opus sí
+    const res = t === TIERS.eco
+      ? await c.client.messages.create(params)
+      : await c.client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
     if (res.stop_reason === 'refusal') throw new Error('refusal');
     if (res.stop_reason === 'max_tokens') throw new SyntaxError('max_tokens');
     const text = res.content.filter(b => b.type === 'text').map(b => b.text).join('');
-    state.ai.uses = (state.ai.uses || 0) + 1; state.ai.tokens = (state.ai.tokens || 0) + (res.usage?.input_tokens || 0) + (res.usage?.output_tokens || 0); save();
+    track(res.usage, t, task);
     return JSON.parse(text);
   } catch (err) {
     throw new Error(friendly(err, Anthropic));
   }
 }
 
+// Coste real de cada llamada a partir de los tokens que devuelve la API
+function track(u = {}, t, task) {
+  const [pin, pout] = t.price;
+  const inTok = u.input_tokens || 0, outTok = u.output_tokens || 0;
+  const cost = (inTok * pin + (u.cache_creation_input_tokens || 0) * pin * 1.25 + (u.cache_read_input_tokens || 0) * pin * 0.1 + outTok * pout) / 1e6;
+  const a = state.ai;
+  a.uses = (a.uses || 0) + 1; a.tokens = (a.tokens || 0) + inTok + outTok;
+  a.cost = (a.cost || 0) + cost; a.lastCost = cost;
+  a.calls = [...(a.calls || []), { date: todayKey(), task, model: t.label, in: inTok, out: outTok, cost }].slice(-30);
+  save();
+}
+export const fmtUSD = n => `${(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} $`;
+
 export async function testConnection() {
   const r = await askJSON({
     system: 'Respondes solo con el JSON pedido.',
     prompt: 'Saluda en una frase breve en español de España a alguien que empieza a usar una app de crecimiento personal.',
     schema: { type: 'object', properties: { saludo: { type: 'string' } }, required: ['saludo'], additionalProperties: false },
-    effort: 'low',
+    effort: 'low', task: 'prueba', forceTier: 'eco',
   });
   return r.saludo;
 }
@@ -127,9 +150,10 @@ export async function reviewSummary(pill, summary, oral = null) {
 Reglas:
 - Compara el resumen SOLO con la lectura que te doy. No añadas datos que no estén en ella.
 - Si el resumen afirma algo que contradice la lectura, señálalo en "errores" con tacto y di lo correcto.
-- "aciertos": 1-3 cosas que ha captado bien. "falta": 0-3 ideas importantes de la lectura que no ha mencionado. "errores": solo errores reales; lista vacía si no hay.
+- Sé breve: cada elemento de las listas en una frase corta.
+- "aciertos": 1-2 cosas que ha captado bien. "falta": 0-2 ideas importantes de la lectura que no ha mencionado. "errores": solo errores reales; lista vacía si no hay.
 - "consejo": una frase concreta para recordarlo mejor (una imagen, una conexión, una pregunta).
-- "version_mejorada": su mismo resumen mejorado, respetando su voz, en 2-4 frases.
+- "version_mejorada": su mismo resumen mejorado, respetando su voz, en 2-3 frases.
 - No penalices el estilo ni la ortografía: lo importante es la comprensión.
 - Tutea, en español de España, con calidez y honestidad. Sin halagos vacíos.
 ${aboutText() ? `\nSobre el usuario:\n${aboutText()}` : ''}`;
@@ -139,7 +163,7 @@ Además, el usuario está trabajando su EXPRESIÓN ORAL: esta vez lo ha contado 
 Duración: ${Math.round(oral.secs)} s · ${oral.words} palabras · ${oral.wpm} palabras por minuto · muletillas detectadas: ${oral.fillerCount ? Object.entries(oral.fillers).map(([f, n]) => `${f} ×${n}`).join(', ') : 'ninguna'} (el reconocimiento suele omitir «eh» y «em», así que pueden ser más).
 En "oral": "estructura" (¿tiene inicio, desarrollo y cierre? ¿engancha al principio?), "claridad" (¿se entiende a la primera? ¿frases demasiado largas?), "muletillas" (qué repite y cómo sustituirlo por pausas), "consejo_oral" (un ejercicio concreto para la próxima vez). Una o dos frases cada uno, concretas y amables.` : '';
   const prompt = `LECTURA: «${pill.title}»\n\n${text}\n\nIDEAS CLAVE:\n${pill.keys.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\nRESUMEN DEL USUARIO:\n«${summary}»`;
-  return askJSON({ system: system + oralRules, prompt, schema: oral ? ORAL_SCHEMA : FEYNMAN_SCHEMA, effort: 'medium' });
+  return askJSON({ system: system + oralRules, prompt, schema: oral ? ORAL_SCHEMA : FEYNMAN_SCHEMA, effort: 'low', task: oral ? 'resumen oral' : 'resumen' });
 }
 
 /* ═════════════ 2. Señales locales: avances, gustos y lo abandonado ═════════════ */
@@ -264,12 +288,18 @@ Continuidad (muy importante): no empiezas de cero. Tienes una memoria sobre él 
 - "seguimiento": 1-2 frases que conecten con lo anterior (lo que te dijo, lo que le recomendaste y si lo hizo, cómo ha cambiado algo). Si es el primer consejo, dile que a partir de ahora irás siguiendo su evolución.
 - Aprende de sus valoraciones: si algo no le sirvió, cambia de enfoque; si algo le funcionó, constrúyelo.
 - No repitas recomendaciones que ya hizo recientemente salvo que tenga sentido volver a ellas, y dilo.
-- "memoria_actualizada": reescribe tu memoria sobre él integrando lo nuevo. Conserva lo importante de la anterior (rasgos, patrones, avances, lo que le funciona y lo que no, correcciones que te hizo), elimina lo obsoleto. Máximo 180 palabras, en notas breves, en tercera persona. Es solo para ti; él puede leerla y corregirla.`;
+- "memoria_actualizada": reescribe tu memoria sobre él integrando lo nuevo. Conserva lo importante de la anterior (rasgos, patrones, avances, lo que le funciona y lo que no, correcciones que te hizo), elimina lo obsoleto. Máximo 120 palabras, en notas breves, en tercera persona. Es solo para ti; él puede leerla y corregirla.`;
 
+// Solo se envían candidatos relevantes (no todo el catálogo): menos tokens y mejores recomendaciones
 function catalog() {
+  const sg = signals();
+  const areas = [...new Set([...sg.neglectedAreas.slice(0, 2), ...rankedAreas().slice(0, 2)])];
+  const retos = routeChallenges().filter(c => areas.includes(tagsOf(c.id)[0])).slice(0, 14);
+  const cats = [...new Set([...sg.favCats.slice(0, 2), ...sg.neglectedCats.slice(0, 2)])];
+  const pildoras = cats.flatMap(c => CULTURE.filter(p => p.cat === c && !state.read?.[p.id]).slice(0, 2));
   return {
-    retos: routeChallenges().map(c => `${c.id}: ${c.title} [${(tagsOf(c.id) || []).join(', ')}]`),
-    pildoras: CULTURE.filter(p => !state.read?.[p.id]).map(p => `${p.id}: ${p.title} [${CULT_CATS[p.cat].name}]`),
+    retos: retos.map(c => `${c.id}: ${c.title} (${AREAS[tagsOf(c.id)[0]]?.name || ''})`),
+    pildoras: pildoras.map(p => `${p.id}: ${p.title} (${CULT_CATS[p.cat].name})`),
     herramientas: TOOLS.map(t => `${t.id}: ${t.title}`),
     practicas: PRACTICES.map(p => `${p.id}: ${p.title}`),
     temas_diario: JOURNAL.map(t => `${t.id}: ${t.theme}`),
@@ -278,7 +308,7 @@ function catalog() {
 
 function recentWriting(share) {
   if (!share) return 'El usuario ha preferido no compartir sus escritos; usa solo los datos.';
-  const cut = (t, n = 280) => (t || '').trim().replace(/\s+/g, ' ').slice(0, n);
+  const cut = (t, n = 200) => (t || '').trim().replace(/\s+/g, ' ').slice(0, n);
   const out = [];
   lastDays(7).forEach(([k, d]) => {
     const q = byId(QUESTIONS, d.questionId)?.text;
@@ -289,7 +319,7 @@ function recentWriting(share) {
     d.challenges.filter(c => c.done && filled(c.note)).forEach(c => out.push(`[${k}] Reto «${byId(CHALLENGES, c.id)?.title}» (${c.feel || ''}): ${cut(c.note, 160)}`));
   });
   state.notes.filter(n => n.updated > Date.now() - 7 * 864e5 && filled(n.body)).slice(-6).forEach(n => out.push(`[diario] ${n.prompt || n.title || 'Nota'}: ${cut(n.body)}${n.emotions?.length ? ` (emociones: ${n.emotions.join(', ')})` : ''}`));
-  return out.length ? out.join('\n') : 'No hay escritos recientes.';
+  return out.length ? out.slice(-12).join('\n') : 'No hay escritos recientes.';
 }
 
 const MENTOR_SCHEMA = {
@@ -363,12 +393,12 @@ ESCRITOS RECIENTES
 ${recentWriting(share)}
 
 CATÁLOGO (usa solo estos ids)
-Retos: ${catalog().retos.join(' | ')}
-Píldoras sin leer: ${catalog().pildoras.join(' | ') || 'ninguna'}
-Herramientas: ${catalog().herramientas.join(' | ')}
-Prácticas: ${catalog().practicas.join(' | ')}
-Temas del diario: ${catalog().temas_diario.join(' | ')}`;
-  const r = await askJSON({ system, prompt, schema: MENTOR_SCHEMA, effort: 'medium' });
+${(() => { const c = catalog(); return `Retos: ${c.retos.join(' | ')}
+Píldoras sin leer: ${c.pildoras.join(' | ') || 'ninguna'}
+Herramientas: ${c.herramientas.join(' | ')}
+Prácticas: ${c.practicas.join(' | ')}
+Temas del diario: ${c.temas_diario.join(' | ')}`; })()}`;
+  const r = await askJSON({ system, prompt, schema: MENTOR_SCHEMA, effort: tier() === TIERS.eco ? 'medium' : 'low', task: 'mentor' });
   // Solo aceptamos recomendaciones que existan de verdad en la app
   const exists = { reto: id => routeChallenges().some(c => c.id === id), pildora: id => CULTURE.some(p => p.id === id), herramienta: id => TOOLS.some(t => t.id === id), practica: id => PRACTICES.some(p => p.id === id), tema_diario: id => JOURNAL.some(t => t.id === id) };
   r.recomendaciones = (r.recomendaciones || []).filter(x => exists[x.tipo]?.(x.id)).slice(0, 4);
@@ -430,7 +460,7 @@ Prepara la conversación:
 - "retrato": cómo le ves ahora, en 4-6 frases, con lo que ha cambiado desde que le conoces. Concreto y basado en lo que sabes.
 - "avances": 2-3 avances reales que hayas notado.
 - "preguntas": exactamente 3 preguntas abiertas para entenderle mejor y comprobar si tu imagen de él es correcta. La última debe invitarle a decirte en qué te equivocas sobre él.`;
-  return askJSON({ system: TALK_SYSTEM(), prompt, schema: TALK_START_SCHEMA, effort: 'medium' });
+  return askJSON({ system: TALK_SYSTEM(), prompt, schema: TALK_START_SCHEMA, effort: tier() === TIERS.eco ? 'medium' : 'low', task: 'conversación' });
 }
 
 export async function finishTalk(start, answers, correction) {
@@ -444,8 +474,8 @@ ${filled(correction) ? `LO QUE TE CORRIGE: «${correction.slice(0, 1200)}»` : '
 Cierra la conversación:
 - "cierre": 3-5 frases que recojan lo que te ha contado y cómo lo vas a tener en cuenta. Si te ha corregido, reconócelo con naturalidad.
 - "objetivo_mes": un objetivo concreto y alcanzable para el próximo mes, acordado a partir de lo hablado (una frase).
-- "memoria_actualizada": tu memoria sobre él reescrita integrando esta conversación, sobre todo sus correcciones. Máximo 180 palabras, notas breves en tercera persona.`;
-  const r = await askJSON({ system: TALK_SYSTEM(), prompt, schema: TALK_END_SCHEMA, effort: 'medium' });
+- "memoria_actualizada": tu memoria sobre él reescrita integrando esta conversación, sobre todo sus correcciones. Máximo 120 palabras, notas breves en tercera persona.`;
+  const r = await askJSON({ system: TALK_SYSTEM(), prompt, schema: TALK_END_SCHEMA, effort: tier() === TIERS.eco ? 'medium' : 'low', task: 'conversación' });
   state.ai.talks = state.ai.talks || [];
   state.ai.talks.push({ date: todayKey(), ts: Date.now(), retrato: start.retrato, avances: start.avances, qa: start.preguntas.map((q, i) => ({ q, a: answers[i] || '' })), correccion: correction || '', cierre: r.cierre, objetivo: r.objetivo_mes });
   if (filled(r.memoria_actualizada)) { state.ai.memory = r.memoria_actualizada.trim(); state.ai.memUpdated = Date.now(); }

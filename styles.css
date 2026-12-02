@@ -1004,3 +1004,17 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 .oral-invite { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--muted); font-weight: 700; margin: -4px 0 14px; }
 .oral-invite .ic { flex: none; color: var(--c, var(--brand)); width: 20px; height: 20px; }
 .oral-invite b { color: var(--text); }
+
+/* ═════════════ Coste de la IA ═════════════ */
+.tier-grid { display: grid; gap: 8px; }
+.tier { text-align: left; padding: 12px 14px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); }
+.tier b { display: block; font-weight: 900; }
+.tier small { color: var(--muted); font-weight: 700; font-size: 12.5px; }
+.tier.on { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 10%, var(--surface)); }
+.tier.on b { color: var(--violet); }
+.spend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.spend div { padding: 10px 12px; border-radius: 14px; background: var(--surface-2); }
+.spend small { display: block; font-size: 12px; font-weight: 800; color: var(--muted); }
+.spend b { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.call-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.call-row b { color: var(--text); font-variant-numeric: tabular-nums; }

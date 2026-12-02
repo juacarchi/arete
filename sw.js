@@ -1,5 +1,5 @@
 // Service worker: permite usar Areté sin conexión.
-const CACHE = 'arete-v12';
+const CACHE = 'arete-v13';
 const ASSETS = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/icons.js', 'js/fx.js', 'js/eudaimonia.js', 'js/journal.js', 'js/guides.js', 'js/culture.js', 'js/culture-a.js', 'js/culture-b.js', 'js/culture-c.js', 'js/tools.js', 'js/ai.js', 'js/meditations.js', 'js/oral.js', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {

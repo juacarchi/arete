@@ -12,7 +12,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1388,8 +1388,15 @@ function renderPerfil() {
     <h3 class="sec" id="ai-section">Mentor con IA</h3>
     <section class="card ai-card">
       ${AI.aiOn() ? `
-        <div class="row between"><b>${icon('spark')} Activado</b><span class="muted small">Claude Opus 5.5 · ${state.ai.uses || 0} usos</span></div>
-        <p class="muted small" style="margin-top:6px">Revisa tus resúmenes y te aconseja según tus avances. Cada revisión cuesta unos 2 céntimos de dólar y cada consejo del mentor unos 5 (aproximado).</p>
+        <div class="row between"><b>${icon('spark')} Activado</b><span class="muted small">${AI.tier().label} · ${state.ai.uses || 0} usos</span></div>
+        <label class="field-label">Calidad del mentor</label>
+        <div class="tier-grid">${Object.entries(AI.TIERS).map(([k, t]) => `<button class="tier ${AI.tier() === t ? 'on' : ''}" data-action="ai-tier" data-k="${k}"><b>${t.name}${k === 'eco' ? ' · recomendado' : ''}</b><small>${t.label} · ${t.est}</small></button>`).join('')}</div>
+        <div class="spend">
+          <div><small>Gastado (medido por la app)</small><b>${AI.fmtUSD(state.ai.cost)}</b></div>
+          <div><small>Última llamada</small><b>${AI.fmtUSD(state.ai.lastCost)}</b></div>
+        </div>
+        ${(state.ai.calls || []).length ? `<details class="why-works"><summary>${icon('bolt')} Últimas llamadas</summary>${state.ai.calls.slice(-8).reverse().map(c => `<p class="call-row"><span>${c.date} · ${esc(c.task)} · ${esc(c.model)}</span><b>${AI.fmtUSD(c.cost)}</b></p>`).join('')}</details>` : ''}
+        <p class="muted small" style="margin-top:6px">El gasto medido empieza a contar desde esta versión. El importe oficial lo ves en la consola de Anthropic.</p>
         <label class="switch-row"><span>Compartir mis escritos con el mentor</span><input type="checkbox" id="ai-share" ${state.ai.share !== false ? 'checked' : ''}><i></i></label>
         <p class="muted small">Si lo desactivas, el mentor solo verá tus números (áreas, actividad, lecturas), no lo que escribes.</p>
         <div class="ai-links">
@@ -1717,6 +1724,7 @@ document.addEventListener('click', e => {
     case 'cult-cat': openCultCat(a.dataset.id); break;
     case 'review': reviewFlow(S.dueCards().slice(0, 6)); break;
     case 'open-card': openCard(a.dataset.id); break;
+    case 'ai-tier': state.ai.tier = a.dataset.k; save(true); renderPerfil(); sfx.tap(); toast(`Mentor en modo ${AI.TIERS[a.dataset.k].name.toLowerCase()}`); break;
     case 'about': openAbout(); break;
     case 'pref': { $$(`[data-action="pref"][data-k="${a.dataset.k}"]`).forEach(b => b.classList.toggle('on', b === a)); sfx.tap(); break; }
     case 'about-save': {
