@@ -12,12 +12,18 @@
       ".firebase/**",
       "**/node_modules/**",
       "tools/**",
-      "README.md"
+      "README.md",
+      "CLAUDE.md"
     ],
     "headers": [
       {
         "source": "**/*.@(js|css|html|webmanifest)",
-        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
       }
     ]
   },
