@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '17';
+const APP_VERSION = '18';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -452,25 +452,33 @@ async function mergeRemote(remote) {
   const last = state.cloud?.lastSync || 0;
   const remoteChanged = (remote.updatedAt || 0) > last + 2000;
   const localChanged = (state.updatedAt || 0) > last + 2000;
-  // Si solo cambió la nube, o cambiaron ambos y la nube es más reciente, se descarga
-  if (remoteChanged && (!localChanged || (remote.updatedAt || 0) > (state.updatedAt || 0))) {
-    const data = await Cloud.download(remote);
-    S.replaceState(data); state.cloud = { ...(state.cloud || {}), lastSync: Date.now() }; save(true);
-    lastPushAt = Date.now(); render(); toast('Datos actualizados desde la nube');
-  } else await pushNow();
+  if (!remoteChanged) { await pushNow(); return; }
+  const data = await Cloud.download(remote);
+  // Si cambiaron los dos (por ejemplo, móvil y tablet), se unen en vez de quedarse solo con uno
+  S.replaceState(localChanged ? S.mergeData(S.cloudSnapshot(), data) : data);
+  state.cloud = { ...(state.cloud || {}), lastSync: Date.now() }; save(true);
+  lastPushAt = Date.now(); render();
+  if (localChanged) await pushNow(); else toast('Datos actualizados desde la nube');
 }
 
 async function pushNow(silent = true) {
   if (!cloudUser || !Cloud.hasKey() || cloudBusy) return;
   cloudBusy = true;
+  const started = Date.now(); // lo que cambie mientras se sube irá en la siguiente subida
   try {
     await Cloud.upload(cloudUser.uid, S.cloudSnapshot());
-    lastPushAt = Date.now(); state.cloud = { ...(state.cloud || {}), lastSync: Date.now() };
+    lastPushAt = started; state.cloud = { ...(state.cloud || {}), lastSync: started };
     try { localStorage.setItem('arete-v2', JSON.stringify(state)); } catch (e) { /* lleno */ }
     if (!silent) toast('Sincronizado');
   } catch (e) { if (!silent) toast(Cloud.friendlyAuthError(e)); }
   finally { cloudBusy = false; refreshAccount(); }
 }
+// Si el almacenamiento del móvil se llena, avisar (una vez por sesión) para que exporte una copia
+let warnedFull = false;
+window.addEventListener('arete:save-failed', () => {
+  if (warnedFull) return; warnedFull = true;
+  toast('No queda espacio para guardar. Exporta una copia en Perfil para no perder nada.');
+});
 // Sube los cambios cada poco y al salir de la app
 setInterval(() => { if (cloudUser && (state.updatedAt || 0) > lastPushAt + 1000) pushNow(); }, 20000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cloudUser && (state.updatedAt || 0) > lastPushAt) pushNow(); });
@@ -1867,7 +1875,7 @@ document.addEventListener('click', e => {
     case 'note-close': closeNote(); break;
     case 'note-delete':
       if (editingNote && (!filled(editingNote.body) || confirm('¿Borrar esta nota? No se puede deshacer.'))) {
-        state.notes = state.notes.filter(x => x !== editingNote); editingNote = null; save(true); closeFlow(); toast('Nota borrada');
+        S.forgetNote(editingNote); state.notes = state.notes.filter(x => x !== editingNote); editingNote = null; save(true); closeFlow(); toast('Nota borrada');
       }
       break;
     case 'theme': openTheme(a.dataset.id); break;

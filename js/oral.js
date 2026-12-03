@@ -43,7 +43,7 @@ export async function startRecording() {
 }
 export function stopRecording() {
   return new Promise(resolve => {
-    if (!media || media.state === 'inactive') { resolve(null); return; }
+    if (!media || media.state === 'inactive') { stream?.getTracks().forEach(t => t.stop()); resolve(null); return; }
     media.onstop = () => {
       stream?.getTracks().forEach(t => t.stop());
       const blob = new Blob(chunks, { type: media.mimeType || 'audio/mp4' });

@@ -43,7 +43,11 @@ function migrateV1() {
 let t;
 export function save(now = false) {
   clearTimeout(t);
-  const w = () => { state.updatedAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* lleno */ } };
+  const w = () => {
+    state.updatedAt = Date.now();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch (e) { window.dispatchEvent(new CustomEvent('arete:save-failed')); } // memoria llena: avisar en vez de perder datos en silencio
+  };
   now ? w() : (t = setTimeout(w, 250));
 }
 // Lo que se sube a la nube: todo salvo la clave de la IA y los datos de sesión de este dispositivo
@@ -59,6 +63,44 @@ export function replaceState(data) {
   if (keep.aiKey) state.ai = { ...(state.ai || {}), key: keep.aiKey };
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* lleno */ }
 }
+
+// Une los datos de dos dispositivos que han cambiado a la vez, sin perder lo hecho en ninguno.
+// Lo acumulativo (días, notas, lecturas, fichas, insignias) se suma; el resto lo decide el más reciente.
+const dayWeight = d => {
+  if (!d) return -1;
+  try { return doneCount(d) * 10 + (d.practices || []).length * 3 + (d.challenges || []).filter(c => c.done).length; } catch (e) { return 0; }
+};
+const noteKey = n => n.id || `${n.created || 0}:${(n.body || '').slice(0, 24)}`;
+export function mergeData(local, remote) {
+  const remoteNewer = (remote.updatedAt || 0) > (local.updatedAt || 0);
+  const [older, newer] = remoteNewer ? [local, remote] : [remote, local];
+  const out = { ...older, ...newer };
+  out.days = { ...(older.days || {}) };
+  for (const [k, d] of Object.entries(newer.days || {})) {
+    if (dayWeight(d) >= dayWeight(out.days[k])) out.days[k] = d;
+  }
+  const deleted = { ...(local.deletedNotes || {}), ...(remote.deletedNotes || {}) };
+  const notes = new Map();
+  [...(older.notes || []), ...(newer.notes || [])].forEach(n => {
+    const key = noteKey(n); if (deleted[key]) return;
+    const prev = notes.get(key);
+    if (!prev || (n.updated || 0) >= (prev.updated || 0)) notes.set(key, n);
+  });
+  out.notes = [...notes.values()].sort((a, b) => (a.created || 0) - (b.created || 0));
+  out.deletedNotes = deleted;
+  out.read = { ...(older.read || {}), ...(newer.read || {}) };
+  out.achievements = { ...(older.achievements || {}), ...(newer.achievements || {}) };
+  out.summaries = { ...(older.summaries || {}), ...(newer.summaries || {}) };
+  out.cards = { ...(older.cards || {}) };
+  for (const [id, c] of Object.entries(newer.cards || {})) {
+    if (!out.cards[id] || (c.reps || 0) >= (out.cards[id].reps || 0)) out.cards[id] = c;
+  }
+  out.bonusXP = Math.max(local.bonusXP || 0, remote.bonusXP || 0);
+  out.updatedAt = Math.max(local.updatedAt || 0, remote.updatedAt || 0);
+  return out;
+}
+// Al borrar una nota se apunta, para que no reaparezca al unir con otro dispositivo
+export function forgetNote(n) { state.deletedNotes = state.deletedNotes || {}; state.deletedNotes[noteKey(n)] = Date.now(); }
 
 /* ── Fechas y azar determinista ── */
 const pad = n => String(n).padStart(2, '0');

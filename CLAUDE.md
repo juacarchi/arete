@@ -1,5 +1,7 @@
 # Areté — guía para Claude
 
+> **Idioma: habla siempre en español con el usuario** (mensajes, resúmenes, preguntas y botones). No cambies nunca a inglés.
+
 App de crecimiento personal (estoicismo, mindfulness, psicología basada en evidencia) con estilo guiado tipo Duolingo: pocas decisiones, retos diarios, la app conoce a la persona y la lleva hacia la eudaimonía. Pensada **primero para iPhone** (PWA en pantalla de inicio). Todo el texto de la app está en **español**.
 
 ## Arquitectura
