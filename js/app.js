@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '20';
+const APP_VERSION = '21';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -923,7 +923,7 @@ const todaysDailyNote = () => state.notes.find(n => n.daily === todayKey() && fi
 
 function renderPensar() {
   view.innerHTML = `
-    <section class="page-head"><h1>Pensar</h1><p class="muted">Tú y el papel. Un espacio para mirarte por dentro.</p></section>
+    <section class="page-head"><h1>Pensar</h1><p class="muted">Un espacio para mirarte por dentro.</p></section>
     <div class="seg">
       <button class="${thinkTab === 'notas' ? 'on' : ''}" data-action="think-tab" data-t="notas">Diario</button>
       <button class="${thinkTab === 'reflexiones' ? 'on' : ''}" data-action="think-tab" data-t="reflexiones">Mis días</button>
@@ -942,8 +942,7 @@ function renderNotes() {
       <p class="paper-q">${esc(p.text)}</p>
       ${written
         ? `<button class="btn full" data-action="open-note" data-id="${written.id}">${icon('check')} Escrita hoy · ${words(written.body)} palabras · Releer</button>`
-        : `<button class="btn3d full" data-action="write-daily">${icon('pen')} Escribir</button>
-           <p class="muted small center" style="margin-top:8px">Escribe al menos 40 palabras: +${XP.note + XP.deep} XP</p>`}
+        : `<button class="btn3d full" data-action="write-daily">${icon('pen')} Escribir · +${XP.note + XP.deep} XP</button>`}
     </section>
 
     <div class="duo">
@@ -951,7 +950,7 @@ function renderNotes() {
       <button class="big-tile c-brand" data-action="new-note">${icon('pen')}<b>Nota libre</b><small>Escribe lo que quieras</small></button>
     </div>
 
-    <h3 class="sec">Explorar por temas</h3>
+    <details class="fold"><summary><h3 class="sec">Explorar por temas</h3>${icon('chev', 'chev')}</summary>
     <div class="themes">
       ${JOURNAL.map(t => { const n = t.items.filter((_, i) => done.has(`${t.id}-${i}`)).length; return `
         <button class="theme c-${t.color}" data-action="theme" data-id="${t.id}">
@@ -959,6 +958,7 @@ function renderNotes() {
           <i class="theme-bar"><i style="width:${100 * n / t.items.length}%"></i></i>
         </button>`; }).join('')}
     </div>
+    </details>
 
     <h3 class="sec">Mis escritos ${state.notes.length ? `<span class="count">${state.notes.length}</span>` : ''}</h3>
     ${state.notes.length > 4 ? `<label class="search">${icon('search')}<input type="search" id="nsearch" placeholder="Buscar en tu diario" value="${esc(nq)}"></label>` : ''}
@@ -1115,7 +1115,7 @@ const BOX_LABEL = ['Nueva', 'Frágil', 'En marcha', 'Asentada', 'Sólida', 'Domi
 
 function renderAprender() {
   view.innerHTML = `
-    <section class="page-head"><h1>Aprender</h1><p class="muted">Cultura y sabiduría que se quedan contigo. Una píldora al día y repasos justo antes de olvidar.</p></section>
+    <section class="page-head"><h1>Aprender</h1><p class="muted">Una píldora al día y repasos justo antes de olvidar.</p></section>
     <div class="seg">
       <button class="${aprTab === 'pildoras' ? 'on' : ''}" data-action="apr-tab" data-t="pildoras">Píldoras</button>
       <button class="${aprTab === 'biblioteca' ? 'on' : ''}" data-action="apr-tab" data-t="biblioteca">Mi biblioteca</button>
@@ -1146,8 +1146,18 @@ function renderPildoras() {
       <span class="pt-cta">${d.cultureDone ? 'Releer' : `Leer · ${readingMinutes(p)} min`} ${icon('chev')}</span>
     </button>
 
+    <h3 class="sec">Explora por temas</h3>
+    <div class="cult-grid">
+      ${Object.entries(CULT_CATS).map(([id, c]) => { const all = CULTURE.filter(x => x.cat === id); const r = all.filter(x => state.read?.[x.id]).length; return `
+        <button class="cult-cat c-${c.color}" data-action="cult-cat" data-id="${id}">
+          <span class="cc-ic">${icon(c.icon)}</span><b>${c.name}</b><small>${r}/${all.length}</small>
+        </button>`; }).join('')}
+    </div>
+
+    ${Object.keys(state.flags || {}).length ? `<div class="flags-box">${icon('bulb')}<div><b>Marcadas para revisar</b><p>${Object.keys(state.flags).map(id => esc(cultById(id)?.title || id)).join(' · ')}</p></div></div>` : ''}
+
+    <details class="fold"><summary><h3 class="sec">Tu memoria <span class="count">${n}/${CULTURE.length}</span></h3>${icon('chev', 'chev')}</summary>
     <section class="card memory-card">
-      <div class="row between"><b>Tu memoria</b><span class="muted small">${n}/${CULTURE.length} píldoras leídas</span></div>
       <div class="mem-stats">
         <div><b>${cards.length}</b><small>fichas</small></div>
         <div><b>${strong}</b><small>asentadas</small></div>
@@ -1170,7 +1180,7 @@ function renderPildoras() {
           <div><b>${fmtSecs(avg(last, 'secs'))}</b><small>duración media</small></div>
         </div>
         <p class="muted small" style="margin-top:8px">${prev.length ? (fNow < fBefore ? `Vas a mejor: usas menos muletillas que antes (${fBefore.toFixed(1)} por minuto).` : fNow > fBefore ? 'Últimamente usas más muletillas. Prueba a hacer una pausa en su lugar.' : 'Te mantienes estable.') : 'Cuenta unas cuantas píldoras más en voz alta para ver tu evolución.'} Un ritmo natural ronda las 120-160 palabras por minuto.</p>
-      </section>`; })() : `<p class="oral-invite">${icon('wave')} ¿Quieres mejorar tu expresión oral? En cada píldora puedes elegir <b>«Contarlo en voz alta»</b>.</p>`}
+      </section>`; })() : ''}
 
     ${cards.length ? `
     <h3 class="sec">Mis fichas</h3>
@@ -1183,16 +1193,7 @@ function renderPildoras() {
         </button>`; }).join('')}
     </div>` : ''}
 
-    <h3 class="sec">Explora por temas</h3>
-    <div class="cult-grid">
-      ${Object.entries(CULT_CATS).map(([id, c]) => { const all = CULTURE.filter(x => x.cat === id); const r = all.filter(x => state.read?.[x.id]).length; return `
-        <button class="cult-cat c-${c.color}" data-action="cult-cat" data-id="${id}">
-          <span class="cc-ic">${icon(c.icon)}</span><b>${c.name}</b><small>${r}/${all.length}</small>
-        </button>`; }).join('')}
-    </div>
-
-    ${Object.keys(state.flags || {}).length ? `<div class="flags-box">${icon('bulb')}<div><b>Marcadas para revisar</b><p>${Object.keys(state.flags).map(id => esc(cultById(id)?.title || id)).join(' · ')}</p></div></div>` : ''}
-    <button class="lib-link" data-action="apr-tab" data-t="biblioteca">${icon('book')}<span><b>Mi biblioteca</b><small>Libros por leer, leídos y los que te recomiendan</small></span>${icon('chev', 'chev')}</button>`;
+    </details>`;
 }
 /* ── Biblioteca personal ── */
 let aprTab = 'pildoras', libFilter = 'toread';
@@ -1217,7 +1218,6 @@ function renderLibrary() {
   const list = libFilter === 'sug' ? all.filter(b => b.builtin && !b.status) : all.filter(b => b.status === libFilter);
   $('#apr').innerHTML = `
     <button class="btn3d full" data-action="lib-add">${icon('plus')} Añadir un libro</button>
-    <p class="muted small center" style="margin-top:8px">Apunta lo que te recomienda la gente para no olvidarlo.</p>
     <div class="lib-stats">
       <div><b>${counts.read}</b><small>leídos</small></div>
       <div><b>${counts.reading}</b><small>leyendo</small></div>
@@ -1426,13 +1426,13 @@ function openCultCat(cat) {
 }
 
 /* ═════════════ HERRAMIENTAS · Momentos difíciles ═════════════ */
-let feeling = '', pfilter = 'all';
+let feeling = '', pfilter = 'all', practicesOpen = false;
 function renderHerramientas() {
   const d = day();
-  const tools = feeling ? [...TOOLS.filter(t => t.for.includes(feeling)), ...TOOLS.filter(t => !t.for.includes(feeling))] : TOOLS;
+  const tools = feeling ? TOOLS.filter(t => t.for.includes(feeling)) : TOOLS;
   const list = PRACTICES.filter(p => pfilter === 'all' || p.cat === pfilter);
   view.innerHTML = `
-    <section class="page-head"><h1>Herramientas</h1><p class="muted">Para los momentos difíciles. Respira: no tienes que resolverlo todo ahora.</p></section>
+    <section class="page-head"><h1>Herramientas</h1><p class="muted">Respira: no tienes que resolverlo todo ahora.</p></section>
 
     <button class="sos-card" data-action="sos-breath">
       <span class="sos-ic">${icon('wave')}</span>
@@ -1446,14 +1446,15 @@ function renderHerramientas() {
 
     <h3 class="sec">${feeling ? 'Te pueden ayudar' : 'Ejercicios guiados'}</h3>
     <div class="tools">
-      ${tools.map(t => { const rec = feeling && t.for.includes(feeling); return `
-        <button class="tool ${feeling && !rec ? 'dim' : ''}" data-action="open-tool" data-id="${t.id}">
+      ${tools.map(t => `
+        <button class="tool" data-action="open-tool" data-id="${t.id}">
           <span class="p-ic c-${t.color}">${icon(t.icon)}</span>
-          <span class="p-txt"><b>${esc(t.title)}</b><small>${esc(t.intro)}</small><em>${t.minutes} min${rec ? ' · Recomendada' : ''}</em></span>
-        </button>`; }).join('')}
+          <span class="p-txt"><b>${esc(t.title)}</b><small>${esc(t.intro)}</small><em>${t.minutes} min</em></span>
+        </button>`).join('')}
     </div>
+    ${feeling ? `<button class="btn full" data-action="feeling" data-id="${feeling}" style="margin-top:10px">Ver todas las herramientas</button>` : ''}
 
-    <h3 class="sec">Prácticas guiadas</h3>
+    <details class="fold" ${practicesOpen ? 'open' : ''}><summary><h3 class="sec">Prácticas guiadas <span class="count">${PRACTICES.length}</span></h3>${icon('chev', 'chev')}</summary>
     <div class="chips">
       ${[['all', 'Todas'], ...Object.entries(CATEGORIES)].map(([id, n]) => `<button class="chip ${pfilter === id ? 'on' : ''}" data-action="pfilter" data-f="${id}">${n}</button>`).join('')}
     </div>
@@ -1465,6 +1466,7 @@ function renderHerramientas() {
           ${icon('chev', 'chev')}
         </button>`; }).join('')}
     </div>
+    </details>
 
     <div class="crisis">${icon('heart')}<p>Si sientes que no puedes más o piensas en hacerte daño, no estás solo: llama al <b>024</b> (España, gratuito, 24 horas) o al <b>112</b> si es una emergencia.</p></div>`;
 }
@@ -2034,7 +2036,7 @@ document.addEventListener('click', e => {
     }
 
     // Prácticas
-    case 'pfilter': pfilter = a.dataset.f; renderHerramientas(); break;
+    case 'pfilter': pfilter = a.dataset.f; practicesOpen = true; renderHerramientas(); break;
     case 'open-culture': $('#modal').hidden = true; cultureFlow(a.dataset.id); break;
     case 'cult-cat': openCultCat(a.dataset.id); break;
     case 'review': reviewFlow(S.dueCards().slice(0, 6)); break;
