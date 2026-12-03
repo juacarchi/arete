@@ -1,4 +1,4 @@
-import { QUOTES, CHALLENGES, QUESTIONS, PRACTICES, VIRTUES, CATEGORIES, BOOKS, INTENTIONS, XP, DAILY_GOAL, ACHIEVEMENTS, NOTE_PROMPTS } from './data.js';
+import { QUOTES, CHALLENGES, QUESTIONS, PRACTICES, VIRTUES, CATEGORIES, BOOKS, INTENTIONS, XP, DAILY_GOAL, ACHIEVEMENTS, BADGE_GROUPS, LEVELS, NOTE_PROMPTS } from './data.js';
 import { icon, VIRTUE_ICON, CAT_ICON } from './icons.js';
 import { JOURNAL, FOLLOWUPS, EMOTIONS, allPrompts } from './journal.js';
 import { GUIDES, TYPES } from './guides.js';
@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -66,29 +66,32 @@ function greeting() {
 }
 
 function renderHoy() {
-  const d = day(); const ms = S.missions(d); const xp = S.dayXP(d);
+  const d = day(); const ms = S.missions(d); const xp = S.dayXP(d); const lv = S.levelInfo();
   const q = byId(QUOTES, d.quoteId) || QUOTES[0];
   const next = ms.findIndex(m => !m.done);
   const perfect = S.isPerfect(d);
   const goalPct = Math.min(100, Math.round(100 * xp / DAILY_GOAL));
   const dayNum = Object.keys(state.days).filter(k => k < todayKey() && S.isActive(state.days[k])).length + 1;
   const offsets = [0, 56, 0, -56];
-  const hint = xp === 0 ? 'Tu primera misión te espera.' : xp < DAILY_GOAL ? `Te faltan ${DAILY_GOAL - xp} XP para tu objetivo.` : perfect ? 'Día perfecto. Descansa con la conciencia tranquila.' : 'Objetivo cumplido. ¿Vas a por el día perfecto?';
+  const hint = perfect ? 'Día perfecto. Descansa con la conciencia tranquila.' : next < 0 ? 'Todo hecho por hoy.' : xp === 0 ? 'Tu ritual de mañana te espera.' : `Siguiente: ${ms[next].title.toLowerCase()}.`;
 
   view.innerHTML = `
     <section class="goal">
       <div class="goal-top">
         <div><h1>${greeting()}</h1><p class="muted">${hint}</p></div>
-        <div class="goal-ring" style="--p:${goalPct}">${icon('bolt')}</div>
+        <button class="lvl-ring" data-go="perfil" style="--p:${Math.round(lv.pct * 100)}" aria-label="Nivel ${lv.lvl}, ${esc(lv.title)}"><b>${lv.lvl}</b><small>Nivel</small></button>
       </div>
-      <div class="goal-bar"><div class="bar"><i style="width:${goalPct}%"></i></div><span>${Math.min(xp, DAILY_GOAL)}/${DAILY_GOAL} XP</span></div>
+      <div class="lvl-line">
+        <div class="row between"><b>${esc(lv.title)}</b><span>${lv.lvl < LEVELS.length ? `Faltan ${lv.need - lv.into} XP para ${esc(LEVELS[lv.lvl])}` : `Faltan ${lv.need - lv.into} XP para el nivel ${lv.lvl + 1}`}</span></div>
+        <div class="bar"><i class="c-brand" style="width:${Math.round(lv.pct * 100)}%"></i></div>
+      </div>
     </section>
 
-    <figure class="quote" data-action="quote">
+    ${d.morningDone ? `<figure class="quote" data-action="quote">
       <div class="quote-ic">${icon('quote')}</div>
       <blockquote>${esc(q.text)}</blockquote>
       <figcaption>${esc(q.author)} <span>· ${esc(q.src)}</span></figcaption>
-    </figure>
+    </figure>` : ''}
 
     ${movedHTML()}
     <div id="mentor">${mentorHTML()}</div>
@@ -443,6 +446,7 @@ function movedHTML() {
       <div class="row wrap"><button class="btn" data-action="export">Exportar copia</button><a class="btn3d" href="${Cloud.APP_URL}" target="_blank" rel="noopener">Abrir la nueva app</a></div>
     </section>`;
 }
+const GOOGLE_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.6 28.6A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.1.8-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>`;
 function accountHTML() {
   if (!Cloud.cloudConfigured()) return '';
   if (!Cloud.onHome()) return movedHTML();
@@ -452,7 +456,7 @@ function accountHTML() {
       <b>${icon('shield')} Guarda tu progreso en la nube</b>
       <p class="muted small">Inicia sesión para no perder nada si cambias de móvil y usar Areté en varios dispositivos. Tus datos se cifran en tu móvil antes de subirse: ni Google ni nadie puede leerlos.</p>
       <button class="google-btn" data-action="cloud-signin" ${cloudBusy ? 'disabled' : ''}>
-        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.6 28.6A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.1.8-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+        ${GOOGLE_SVG}
         <span>${cloudBusy ? 'Conectando…' : 'Continuar con Google'}</span>
       </button>
     </section>`;
@@ -482,6 +486,15 @@ async function onCloudUser(u, err) {
   try { localStorage.setItem('arete-v2', JSON.stringify(state)); } catch (e) { /* lleno */ }
   try {
     const remote = await Cloud.readRemote(u.uid);
+    if (!state.onboarded && flow?.onboarding) {
+      if (remote && !Cloud.hasKey()) { pendingRemote = remote; openPassUnlock(); }
+      else {
+        if (!filled(state.name) && u.displayName) state.name = u.displayName.split(' ')[0];
+        if (flow.i === 0) { flow.i = 1; drawFlow(1); }
+        toast(`Sesión iniciada${state.name ? `, ${state.name}` : ''}. Ahora, cuéntame de ti.`);
+      }
+      return;
+    }
     if (!remote) { if (!Cloud.hasKey()) openPassCreate(); else await pushNow(); }
     else if (!Cloud.hasKey()) { pendingRemote = remote; openPassUnlock(); }
     else await mergeRemote(remote);
@@ -560,7 +573,7 @@ function drawFlow(dir = 1) {
   const valid = st.valid ? st.valid() : true;
   $('#flow').innerHTML = `
     <header class="flow-head ${flow.steps.length > 1 ? 'with-back' : ''}">
-      <button class="icon-btn" data-action="flow-close" aria-label="Cerrar">${icon('close')}</button>
+      <button class="icon-btn" data-action="flow-close" aria-label="Cerrar" ${flow.onboarding && flow.i === 0 ? 'style="visibility:hidden"' : ''}>${icon('close')}</button>
       ${flow.steps.length > 1 ? `<div class="flow-bar"><i style="width:${100 * flow.i / flow.steps.length}%"></i></div>
       <button class="icon-btn back-btn" data-action="flow-back" aria-label="Pregunta anterior" ${flow.i === 0 ? 'disabled' : ''}>${icon('back')}</button>` : '<div></div>'}
     </header>
@@ -589,7 +602,8 @@ function flowNext() {
 }
 function closeFlow() {
   stopTimer(); stopOralAll();
-  const scrollNext = flow?.celebrated;
+  const scrollNext = flow?.celebrated, badges = flow?.badges;
+  if (badges?.length) setTimeout(() => showBadges(badges), 250);
   flow = null; editingNote = null;
   const el = $('#flow'); el.hidden = true; el.innerHTML = '';
   document.body.classList.remove('noscroll');
@@ -636,15 +650,57 @@ function celebrate(before, { title, icon: ic, color }) {
       <div class="goal-bar wide"><div class="bar"><i id="cel-goal" style="width:${goalB}%"></i></div><span>${goalReached ? '¡Objetivo diario!' : `${Math.min(after.dayXP, DAILY_GOAL)}/${DAILY_GOAL} XP`}</span></div>
       ${perfectNow ? `<div class="banner gold">${icon('trophy')}<div><b>¡Día perfecto!</b><small>Has completado todas las misiones. +${XP.perfect} XP</small></div></div>` : ''}
       ${leveled ? `<div class="banner brand">${icon('column')}<div><b>¡Nivel ${lvA.lvl}!</b><small>Ahora eres ${esc(lvA.title)}</small></div></div>` : ''}
-      ${fresh.map(a => `<div class="banner ach">${icon(a.icon)}<div><b>Insignia: ${esc(a.title)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}
     </div>
-    <footer class="flow-foot"><button class="btn3d" data-action="flow-close">Continuar</button></footer>`;
+    <footer class="flow-foot"><button class="btn3d" data-action="flow-close">${fresh.length ? `Continuar · ${fresh.length === 1 ? 'tienes una insignia nueva' : `${fresh.length} insignias nuevas`}` : 'Continuar'}</button></footer>`;
+  flow.badges = fresh;
 
   requestAnimationFrame(() => requestAnimationFrame(() => { const g = $('#cel-goal'); if (g) g.style.width = `${goalA}%`; }));
   animateGains(gains);
   haptic([20, 40, 20]);
   if (leveled || perfectNow) { sfx.levelUp(); confetti(160); }
   else { sfx.success(); if (goalReached || streakNow || fresh.length) confetti(90); }
+}
+const badgeBtn = a => { const got = state.achievements[a.id]; return `
+  <button class="badge ${got ? 'got' : ''}" data-action="badge" data-id="${a.id}"><span>${icon(got ? a.icon : 'lock')}</span><small>${esc(a.title)}</small></button>`; };
+function badgesSummaryHTML() {
+  const got = ACHIEVEMENTS.filter(a => state.achievements[a.id]).sort((x, y) => state.achievements[y.id] - state.achievements[x.id]);
+  const pct = Math.round(100 * got.length / ACHIEVEMENTS.length);
+  return `
+    <section class="card badges-card">
+      <div class="bar"><i class="c-gold" style="width:${pct}%"></i></div>
+      ${got.length ? `<div class="badges">${got.slice(0, 4).map(badgeBtn).join('')}</div>` : '<p class="muted small" style="margin-top:10px">Completa tu primera misión para ganar la primera.</p>'}
+      <button class="btn full" data-action="all-badges" style="margin-top:12px">Ver las ${ACHIEVEMENTS.length} insignias</button>
+    </section>`;
+}
+function allBadgesHTML() {
+  return `<h2>Insignias</h2><p class="muted small">Cada una esconde un dato curioso.</p>
+    ${Object.entries(BADGE_GROUPS).map(([g, name]) => { const list = ACHIEVEMENTS.filter(a => a.g === g); const n = list.filter(a => state.achievements[a.id]).length; return `
+      <h4 class="badge-group">${esc(name)} <span class="count">${n}/${list.length}</span></h4>
+      <div class="badges">${list.map(badgeBtn).join('')}</div>`; }).join('')}`;
+}
+// Insignia desbloqueada: medalla, rayos, confeti y un dato curioso. Si hay varias, van una tras otra.
+const badgeQueue = [];
+function showBadges(list) {
+  if (!list?.length) return;
+  badgeQueue.push(...list);
+  if (!$('#badge-pop')) nextBadge();
+}
+function nextBadge() {
+  $('#badge-pop')?.remove();
+  const b = badgeQueue.shift(); if (!b) return;
+  const el = document.createElement('div');
+  el.id = 'badge-pop'; el.className = 'badge-pop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = `
+    <div class="bp-card">
+      <div class="bp-medal"><span class="bp-rays"></span><span class="bp-ic">${icon(b.icon)}</span></div>
+      <div class="eyebrow">Insignia desbloqueada</div>
+      <h2>${esc(b.title)}</h2>
+      <p class="muted">${esc(b.desc)}</p>
+      ${b.fact ? `<div class="bp-fact"><b>${icon('bulb')} ¿Sabías que…?</b><p>${esc(b.fact)}</p></div>` : ''}
+      <button class="btn3d full" data-action="badge-next">${badgeQueue.length ? `Siguiente · quedan ${badgeQueue.length}` : '¡Genial!'}</button>
+    </div>`;
+  document.body.appendChild(el);
+  sfx.levelUp(); haptic([30, 60, 30]); confetti(150);
 }
 const PRAISES = ['Cada pequeño acto construye tu carácter.', 'Así se entrena la virtud: día a día.', 'Marco Aurelio estaría orgulloso.', 'Un paso más hacia tu mejor versión.', 'La constancia vence al talento.', 'Lo importante es aparecer. Y has aparecido.'];
 const praise = () => PRAISES[Math.floor(Math.random() * PRAISES.length)];
@@ -978,7 +1034,7 @@ function closeNote() {
       const xp = S.noteXP(n);
       toast(xp > XP.note ? `Escritura profunda · +${xp} XP` : `Guardado en tu diario · +${xp} XP`);
       if (xp > XP.note) confetti(70);
-      S.checkAchievements().forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 1800));
+      { const nb = S.checkAchievements(); setTimeout(() => showBadges(nb), 1800); }
     }
     save(true);
   }
@@ -1302,7 +1358,7 @@ function cultureFlow(id) {
         if (firstRead) { markRead(); state.bonusXP = (state.bonusXP || 0) + XP.read; }
         save(true); closeFlow();
         toast(firstRead ? `Píldora leída · +${XP.read} XP` : 'Buen repaso');
-        S.checkAchievements().forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 1600));
+        { const nb = S.checkAchievements(); setTimeout(() => showBadges(nb), 1600); }
       }
     },
   });
@@ -1467,9 +1523,9 @@ function toolFlow(id) {
             : diff > 0 ? 'Ha bajado un poco. A veces eso es todo lo que hace falta para dar el siguiente paso.'
             : 'No siempre baja enseguida, y está bien. Has dado un paso: mirarlo de frente. Si sigue pesando, habla con alguien de confianza.'}</p>
           <p class="small muted" style="margin-top:12px">${icon('pen')} Guardado en tu diario (Pensar).</p>
-          ${fresh.map(a => `<div class="banner ach">${icon(a.icon)}<div><b>Insignia: ${esc(a.title)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}
         </div>
         <footer class="flow-foot"><button class="btn3d" data-action="flow-close">Cerrar</button></footer>`;
+      flow.badges = fresh;
       sfx.success();
     },
   });
@@ -1500,7 +1556,7 @@ function markPractice(id) {
   sfx.success(); haptic(20);
   toast(`Práctica completada · +${XP.practice} XP · entrenas ${P.areaName({ pr1: 'serenidad', pr2: 'juicio', pr3: 'juicio', pr4: 'juicio', pr5: 'proposito', pr6: 'conexion', pr7: 'serenidad', pr8: 'serenidad', pr9: 'presencia', pr10: 'presencia', pr11: 'conexion', pr12: 'serenidad', pr13: 'juicio', pr14: 'autocompasion', pr15: 'proposito', pr16: 'proposito' }[id] || '').toLowerCase()}`);
   if (S.levelInfo().lvl > lvB) { confetti(); setTimeout(() => toast(`¡Nivel ${S.levelInfo().lvl}: ${S.levelInfo().title}!`), 1500); }
-  S.checkAchievements().forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 2800));
+  { const nb = S.checkAchievements(); setTimeout(() => showBadges(nb), 2800); }
   renderHud();
 }
 
@@ -1566,14 +1622,7 @@ function renderPerfil() {
     return { lbl: d.toLocaleDateString('es-ES', { weekday: 'narrow' }), on: r && S.isActive(r), perfect: r && S.isPerfect(r), today: i === 6 };
   });
   view.innerHTML = `
-    <section class="profile">
-      <div class="avatar">${esc((state.name || 'A').charAt(0).toUpperCase())}</div>
-      <div><h1>${esc(state.name || 'Tu perfil')}</h1><p class="muted">Nivel ${lv.lvl} · ${esc(lv.title)}</p></div>
-    </section>
-
-    ${accountHTML()}
-
-    <h3 class="sec">Tu areté</h3>
+    ${Cloud.cloudConfigured() && !Cloud.onHome() ? accountHTML() : ''}
     ${areteHTML()}
 
     <h3 class="sec">Cómo te sientes (test)</h3>
@@ -1594,7 +1643,7 @@ function renderPerfil() {
       ${!st.todayOk ? '<p class="muted small" style="margin-top:10px">Completa una misión hoy para mantener tu racha.</p>' : ''}
     </section>
 
-    <h3 class="sec">Estadísticas</h3>
+    <details class="fold"><summary><h3 class="sec">Estadísticas</h3>${icon('chev', 'chev')}</summary>
     <div class="stats">
       ${statTile('flame', 'orange', st.best, 'Mejor racha')}
       ${statTile('bolt', 'gold', xp, 'XP total')}
@@ -1603,29 +1652,20 @@ function renderPerfil() {
       ${statTile('bulb', 'rose', s.reflections, 'Reflexiones')}
       ${statTile('lotus', 'blue', s.practices, 'Prácticas')}
     </div>
+    </details>
 
     <h3 class="sec">Insignias <span class="count">${Object.keys(state.achievements).length}/${ACHIEVEMENTS.length}</span></h3>
-    <div class="badges">
-      ${ACHIEVEMENTS.map(a => { const got = state.achievements[a.id]; return `
-        <button class="badge ${got ? 'got' : ''}" data-action="badge" data-id="${a.id}">
-          <span>${icon(got ? a.icon : 'lock')}</span><small>${esc(a.title)}</small>
-        </button>`; }).join('')}
-    </div>
+    ${badgesSummaryHTML()}
 
-    ${filled(state.profile.dream) || state.profile.values.length ? `
-    <h3 class="sec">Lo que te mueve</h3>
-    <section class="card">
-      ${state.profile.values.length ? `<div class="value-grid static">${state.profile.values.map(v => `<span class="chip on">${esc(v)}</span>`).join('')}</div>` : ''}
-      ${filled(state.profile.dream) ? `<p class="dream">«${esc(state.profile.dream)}»</p><small class="muted">Lo que quieres que cambie este año</small>` : ''}
-    </section>` : ''}
-
-    ${state.profile.notes.length ? `
-    <h3 class="sec">Lo que me has contado <span class="count">${state.profile.notes.length}</span></h3>
+    ${filled(state.profile.dream) || state.profile.values.length || state.profile.notes.length ? `
+    <details class="fold"><summary><h3 class="sec">Lo que sé de ti ${state.profile.notes.length ? `<span class="count">${state.profile.notes.length}</span>` : ''}</h3>${icon('chev', 'chev')}</summary>
     <section class="card told">
+      ${state.profile.values.length ? `<small class="muted">Lo que más valoras</small><div class="value-grid static">${state.profile.values.map(v => `<span class="chip on">${esc(v)}</span>`).join('')}</div>` : ''}
+      ${filled(state.profile.dream) ? `<p class="dream">«${esc(state.profile.dream)}»</p><small class="muted">Lo que quieres que cambie este año</small>` : ''}
       ${state.profile.notes.slice(-8).reverse().map(n => `<div class="told-item"><small>${esc(n.about)}</small><p>${esc(n.text)}</p><span class="theme-pill c-${AREAS[n.area]?.color || 'brand'}">${SHORT[n.area] || ''}</span></div>`).join('')}
-    </section>` : ''}
+    </section></details>` : ''}
 
-    <h3 class="sec" id="ai-section">Mentor con IA</h3>
+    <details class="fold" id="ai-section" ${AI.aiOn() ? '' : 'open'}><summary><h3 class="sec">Mentor con IA</h3>${icon('chev', 'chev')}</summary>
     <section class="card ai-card">
       ${AI.aiOn() ? `
         <div class="row between"><b>${icon('spark')} Activado</b><span class="muted small">${AI.tier().label} · ${state.ai.uses || 0} usos</span></div>
@@ -1658,8 +1698,10 @@ function renderPerfil() {
         <p>Las peticiones van directamente de tu iPhone a Anthropic, sin pasar por ningún otro servidor. Solo se envía lo necesario para cada consejo y solo cuando tú lo pides. Según las condiciones de la API de Anthropic, por defecto lo que envías no se usa para entrenar sus modelos. La clave se guarda en este dispositivo y no se incluye en las copias de seguridad; cualquiera con acceso a tu móvil desbloqueado podría verla, por eso conviene ponerle un límite de gasto.</p>
       </details>
     </section>
+    </details>
 
     <h3 class="sec">Ajustes</h3>
+    ${Cloud.onHome() ? accountHTML() : ''}
     <section class="card settings">
       <label class="field-label" for="name-input">Tu nombre</label>
       <input type="text" id="name-input" value="${esc(state.name)}" placeholder="¿Cómo quieres que te llame?">
@@ -1705,15 +1747,29 @@ const introStep = (review) => ({
   cta: 'Empezar',
 });
 
+const canLogin = () => Cloud.cloudConfigured() && Cloud.onHome();
+function introHTML() {
+  const feat = (ic, color, t, d) => `<div class="intro-feat"><span class="opt-ic c-${color}">${icon(ic)}</span><div><b>${t}</b><small>${d}</small></div></div>`;
+  return `<div class="intro">
+    <div class="logo-big">${icon('column')}</div>
+    <h1>Areté</h1>
+    <p class="lead">Entrena tu carácter y tu mente, un día cada vez.</p>
+    <div class="intro-feats">
+      ${feat('sun', 'orange', 'Un plan breve cada día', 'Ritual de mañana, un reto y examen de la noche.')}
+      ${feat('spark', 'violet', 'Sube tus atributos', 'Serenidad, disciplina, coraje… cada misión los entrena.')}
+      ${feat('book', 'teal', 'Cultura que se queda', 'Píldoras con repaso espaciado para no olvidar.')}
+    </div>
+    ${canLogin() ? `
+      <button class="google-btn" data-action="intro-google" ${cloudBusy ? 'disabled' : ''}>${GOOGLE_SVG}<span>${cloudBusy ? 'Conectando…' : 'Continuar con Google'}</span></button>
+      <p class="muted small center">Guarda tu progreso y recupéralo en cualquier móvil. Tus datos se cifran antes de salir de tu dispositivo.</p>` : ''}
+  </div>`;
+}
 function onboarding() {
   openFlow({
+    onboarding: true,
     target: state, color: 'brand', answers: [], nu: { trend: [], domains: [], notes: [] },
     steps: [
-      { html: () => `<div class="step-center welcome">
-          <div class="logo-big">${icon('column')}</div>
-          <h1>Areté</h1>
-          <p class="lead">Tu guía para llegar a ser la mejor versión de ti.</p>
-          <p class="muted">En griego, <em>areté</em> significa excelencia. Te acompañaré cada día con retos, preguntas y prácticas pensados para ti.</p></div>`, cta: 'Empezar' },
+      { html: () => introHTML(), cta: canLogin() ? 'Empezar sin cuenta' : 'Empezar' },
       { html: () => `<h2 class="step-title">¿Cómo te llamas?</h2>
           <input type="text" class="big-input" data-fbind="name" autofocus placeholder="Tu nombre" value="${esc(state.name)}" maxlength="30">` },
       introStep(false),
@@ -1744,7 +1800,7 @@ function assessmentFlow() {
       S.setAssessment(flow.answers, flow.nu); S.replanToday();
       const fresh = S.checkAchievements();
       showResults(prev, false);
-      fresh.forEach(a => setTimeout(() => toast(`Insignia desbloqueada: ${a.title}`), 1200));
+      setTimeout(() => showBadges(fresh), 1200);
     },
   });
 }
@@ -1753,7 +1809,7 @@ function showResults(prev, first, quiet) {
   openFlow({
     target: state, color: 'brand',
     steps: [{ html: () => resultsHTML(prev), cta: first ? 'Empezar mi camino' : 'Cerrar' }],
-    onDone: () => { flow.celebrated = first; closeFlow(); },
+    onDone: () => { flow.celebrated = first; closeFlow(); if (first && cloudUser && !Cloud.hasKey()) setTimeout(openPassCreate, 400); },
   });
   if (!quiet) { sfx.levelUp(); confetti(110); }
 }
@@ -1984,6 +2040,10 @@ document.addEventListener('click', e => {
     case 'review': reviewFlow(S.dueCards().slice(0, 6)); break;
     case 'open-card': openCard(a.dataset.id); break;
     case 'ai-tier': state.ai.tier = a.dataset.k; save(true); renderPerfil(); sfx.tap(); toast(`Mentor en modo ${AI.TIERS[a.dataset.k].name.toLowerCase()}`); break;
+    case 'intro-google':
+      cloudBusy = true; drawFlow(0);
+      Cloud.signIn().catch(e => toast(Cloud.friendlyAuthError(e))).finally(() => { cloudBusy = false; if (flow?.onboarding && flow.i === 0) drawFlow(0); });
+      break;
     case 'cloud-signin':
       cloudBusy = true; refreshAccount();
       Cloud.signIn().catch(e => toast(Cloud.friendlyAuthError(e))).finally(() => { cloudBusy = false; refreshAccount(); });
@@ -2013,7 +2073,9 @@ document.addEventListener('click', e => {
         if (localWeight() <= 1 || confirm(`En este dispositivo hay ${localWeight()} días y escritos, y en la nube ${remoteWeight}. ¿Usar los datos de la nube? (Si cancelas, se subirán los de este dispositivo.)`)) {
           S.replaceState(data); state.cloud = { ...(state.cloud || {}), uid: cloudUser.uid, email: cloudUser.email, lastSync: Date.now() }; save(true); lastPushAt = Date.now();
         } else pushNow();
-        pendingRemote = null; $('#modal').hidden = true; render(); sfx.success(); toast('Datos recuperados');
+        pendingRemote = null; $('#modal').hidden = true;
+        if (flow?.onboarding && state.onboarded) closeFlow(); // ya tenías cuenta: directo a tu día
+        render(); sfx.success(); toast(`Bienvenido de nuevo${state.name ? `, ${state.name}` : ''}`);
       }).catch(() => { a.disabled = false; a.textContent = 'Desbloquear'; toast('La frase no es correcta'); });
       break;
     }
@@ -2166,7 +2228,7 @@ document.addEventListener('click', e => {
       const v = a.dataset.v; setBook(a.dataset.id, { status: v, ...(v === 'read' ? { readAt: Date.now() } : {}) });
       $$('[data-action="lib-status"]').forEach(b => b.classList.toggle('on', b === a));
       $('#lib-rate').hidden = v !== 'read'; sfx.tap();
-      if (v === 'read') { sfx.success(); toast('¡Libro terminado!'); S.checkAchievements().forEach(x => setTimeout(() => toast(`Insignia desbloqueada: ${x.title}`), 1400)); }
+      if (v === 'read') { sfx.success(); toast('¡Libro terminado!'); const nb = S.checkAchievements(); setTimeout(() => showBadges(nb), 1400); }
       break;
     }
     case 'lib-rate': { const n = +a.dataset.v; setBook(a.dataset.id, { rating: n }); $$('[data-action="lib-rate"]').forEach(b => b.classList.toggle('on', +b.dataset.v <= n)); sfx.tap(); break; }
@@ -2198,9 +2260,11 @@ document.addEventListener('click', e => {
     case 'close-modal': closeModal(); break;
 
     // Perfil
+    case 'badge-next': nextBadge(); break;
+    case 'all-badges': openModal(allBadgesHTML()); break;
     case 'badge': {
       const b = byId(ACHIEVEMENTS, a.dataset.id); const got = state.achievements[b.id];
-      openModal(`<div class="celebrate small"><div class="burst ${got ? 'c-gold' : 'c-locked'}">${icon(got ? b.icon : 'lock')}</div><h2>${esc(b.title)}</h2><p class="muted">${esc(b.desc)}</p>${got ? `<p class="small muted" style="margin-top:8px">Conseguida el ${new Date(got).toLocaleDateString('es-ES')}</p>` : ''}</div>`);
+      openModal(`<div class="celebrate small"><div class="burst ${got ? 'c-gold' : 'c-locked'}">${icon(got ? b.icon : 'lock')}</div><h2>${esc(b.title)}</h2><p class="muted">${esc(b.desc)}</p>${got ? `<p class="small muted" style="margin-top:8px">Conseguida el ${new Date(got).toLocaleDateString('es-ES')}</p>${b.fact ? `<div class="bp-fact"><b>${icon('bulb')} ¿Sabías que…?</b><p>${esc(b.fact)}</p></div>` : ''}` : '<p class="small muted" style="margin-top:8px">El dato curioso se desvela al conseguirla.</p>'}</div>`);
       break;
     }
     case 'export': exportData(); break;
@@ -2255,6 +2319,12 @@ vv?.addEventListener('resize', fitViewport); vv?.addEventListener('scroll', fitV
 navigator.storage?.persist?.().catch(() => {});
 
 /* ═════════════ Inicio ═════════════ */
+S.useAreaPoints(P.allTime);
+// Con la llegada de las nuevas insignias, las que ya merecías se dan en silencio (sin 30 pantallas seguidas)
+if (state.onboarded && !state.badgesV2) {
+  const won = S.checkAchievements(); state.badgesV2 = true; save(true);
+  if (won.length) setTimeout(() => toast(`Hay ${ACHIEVEMENTS.length} insignias. Ya tenías ${won.length} nuevas: míralas en Perfil.`), 1500);
+} else if (!state.badgesV2) { state.badgesV2 = true; }
 if (Cloud.cloudConfigured() && Cloud.onHome()) Cloud.startCloud(onCloudUser).catch(e => console.warn('Nube:', e));
 render();
 if (!state.onboarded) onboarding();

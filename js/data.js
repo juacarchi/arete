@@ -418,26 +418,75 @@ export const DAILY_GOAL = 50;
 
 export const LEVELS = ['Aprendiz', 'Discípulo', 'Prokopton', 'Practicante', 'Estudioso', 'Guardián', 'Filósofo', 'Mentor', 'Maestro', 'Sabio'];
 
+// Insignias por grupos. Cada una trae un dato curioso (contrastado) que se muestra al conseguirla.
+export const BADGE_GROUPS = { constancia: 'Constancia', ritual: 'Mañana y noche', retos: 'Retos', pensar: 'Pensar y escribir', cultura: 'Cultura y memoria', libros: 'Biblioteca', calma: 'Calma', voz: 'Expresión oral', caracter: 'Carácter', conocerte: 'Conócete' };
 export const ACHIEVEMENTS = [
-  { id: 'known',     icon: 'compass', title: 'Conócete a ti mismo', desc: 'Completa el test inicial.' },
-  { id: 'known10',   icon: 'map',     title: 'Explorador interior', desc: 'Responde 10 preguntas para conocerte.' },
-  { id: 'memory10',  icon: 'brain',   title: 'Memoria de elefante', desc: 'Lleva 10 píldoras a la caja 3 de repaso.' },
-  { id: 'books5',    icon: 'book',    title: 'Lector',           desc: 'Marca 5 libros como leídos en tu biblioteca.' },
-  { id: 'read10',    icon: 'book',    title: 'Erudito',          desc: 'Lee 10 píldoras de cultura.' },
-  { id: 'read30',    icon: 'column',  title: 'Mente renacentista', desc: 'Lee 30 píldoras de cultura.' },
-  { id: 'tools5',    icon: 'shield',  title: 'Resiliente',       desc: 'Usa 5 herramientas en momentos difíciles.' },
-  { id: 'first',     icon: 'spark',   title: 'Primer paso',      desc: 'Completa tu primera misión.' },
-  { id: 'perfect',   icon: 'trophy',  title: 'Día perfecto',     desc: 'Completa todas las misiones de un día.' },
-  { id: 'streak3',   icon: 'flame',   title: 'En marcha',        desc: 'Racha de 3 días.' },
-  { id: 'streak7',   icon: 'flame',   title: 'Una semana firme', desc: 'Racha de 7 días.' },
-  { id: 'streak30',  icon: 'flame',   title: 'Hábito de hierro', desc: 'Racha de 30 días.' },
-  { id: 'early',     icon: 'sun',     title: 'Madrugador',       desc: 'Haz el ritual de mañana antes de las 9:00.' },
-  { id: 'ch10',      icon: 'target',  title: 'Retador',          desc: 'Cumple 10 retos.' },
-  { id: 'ch50',      icon: 'target',  title: 'Imparable',        desc: 'Cumple 50 retos.' },
-  { id: 'think10',   icon: 'bulb',    title: 'Pensador',         desc: 'Responde 10 preguntas del día.' },
-  { id: 'notes5',    icon: 'pen',     title: 'Escritor',         desc: 'Escribe 5 notas.' },
-  { id: 'calm5',     icon: 'lotus',   title: 'Mente serena',     desc: 'Completa 5 prácticas guiadas.' },
-  { id: 'virtues',   icon: 'column',  title: 'Las cuatro virtudes', desc: 'Entrena cada una de las cuatro virtudes.' },
+  // Constancia
+  { id: 'streak3',  g: 'constancia', icon: 'flame',  title: 'En marcha',         desc: 'Racha de 3 días.', fact: 'Aristóteles sostenía que las virtudes del carácter no nacen con nosotros: se adquieren por hábito. Nos hacemos justos practicando actos justos (Ética a Nicómaco, libro II).' },
+  { id: 'streak7',  g: 'constancia', icon: 'flame',  title: 'Una semana firme',  desc: 'Racha de 7 días.', fact: 'De las cartas que Séneca escribió a su amigo Lucilio se conservan 124. Son un curso de filosofía práctica, escrito poco a poco, carta a carta.' },
+  { id: 'streak14', g: 'constancia', icon: 'flame',  title: 'Dos semanas',       desc: 'Racha de 14 días.', fact: 'Epicteto, uno de los grandes maestros estoicos, nació esclavo. Su nombre en griego significa «adquirido».' },
+  { id: 'streak30', g: 'constancia', icon: 'flame',  title: 'Hábito de hierro',  desc: 'Racha de 30 días.', fact: 'En un estudio del University College London (Lally y colaboradores, 2010), automatizar un hábito nuevo llevó de media 66 días, con casos de 18 a 254. Fallar un día suelto no arruinó el proceso.' },
+  { id: 'streak60', g: 'constancia', icon: 'flame',  title: 'Dos meses',         desc: 'Racha de 60 días.', fact: 'Marco Aurelio escribió sus Meditaciones en griego, no en latín, y lo más probable es que fueran solo para él: nunca pensó en publicarlas.' },
+  { id: 'streak100',g: 'constancia', icon: 'trophy', title: 'Centenario',        desc: 'Racha de 100 días.', fact: 'El estoicismo debe su nombre a la Stoa Poikile, el «pórtico pintado» de Atenas donde Zenón de Citio empezó a enseñar hacia el año 300 a. C.' },
+  { id: 'streak365',g: 'constancia', icon: 'trophy', title: 'Un año entero',     desc: 'Racha de 365 días.', fact: 'Según Diógenes Laercio, Cleantes, sucesor de Zenón, sacaba agua de los pozos de unos huertos por la noche para poder estudiar filosofía de día.' },
+  // Mañana y noche
+  { id: 'first',    g: 'ritual', icon: 'spark',  title: 'Primer paso',       desc: 'Completa tu primera misión.', fact: 'El Tao Te Ching dice que un viaje de mil li (una antigua medida china de distancia) empieza bajo tus pies, con un solo paso (capítulo 64).' },
+  { id: 'morning10',g: 'ritual', icon: 'sun',    title: 'Aurora',            desc: 'Haz 10 rituales de mañana.', fact: 'Marco Aurelio empieza el libro II de sus Meditaciones así: al amanecer, prepárate para encontrarte con gente entrometida, ingrata o envidiosa… y no dejes que te dañen.' },
+  { id: 'morning50',g: 'ritual', icon: 'sun',    title: 'Hijo del alba',     desc: 'Haz 50 rituales de mañana.', fact: 'Al inicio del libro V, Marco Aurelio se riñe por querer seguir en la cama: «¿Acaso he nacido para quedarme bajo las mantas, calentito?».' },
+  { id: 'early',    g: 'ritual', icon: 'sun',    title: 'Madrugador',        desc: 'Haz el ritual de mañana antes de las 9:00.', fact: 'Benjamin Franklin empezaba su horario diario con la pregunta «¿Qué bien haré hoy?» y lo cerraba con «¿Qué bien he hecho hoy?» (Autobiografía).' },
+  { id: 'early10',  g: 'ritual', icon: 'sun',    title: 'Luz de la mañana',  desc: 'Haz 10 rituales de mañana antes de las 9:00.', fact: 'La luz es la señal más importante con la que el cerebro ajusta su reloj interno (el ritmo circadiano). La de la mañana ayuda a adelantarlo.' },
+  { id: 'evening10',g: 'ritual', icon: 'moon',   title: 'Examen de Séneca',  desc: 'Cierra 10 días con el examen de la noche.', fact: 'Séneca cuenta que cada noche, cuando retiraban la lámpara y su mujer callaba, repasaba su día entero sin ocultarse nada (Sobre la ira, III, 36).' },
+  { id: 'evening50',g: 'ritual', icon: 'moon',   title: 'Juez benévolo',     desc: 'Cierra 50 días con el examen de la noche.', fact: 'Los Versos áureos pitagóricos aconsejaban no dormirse sin repasar el día con tres preguntas: ¿en qué he fallado?, ¿qué he hecho?, ¿qué deber he dejado sin cumplir?' },
+  { id: 'perfect',  g: 'ritual', icon: 'trophy', title: 'Día perfecto',      desc: 'Completa mañana, reto y noche el mismo día.', fact: 'Zenón llegó a la filosofía tras perder su cargamento en un naufragio. Años después diría: «Hice un buen viaje cuando naufragué».' },
+  { id: 'perfect7', g: 'ritual', icon: 'trophy', title: 'Semana perfecta',   desc: 'Consigue 7 días perfectos.', fact: 'Musonio Rufo, maestro de Epicteto, enseñaba que la virtud se aprende más practicándola que estudiándola, como la medicina o la música.' },
+  { id: 'perfect30',g: 'ritual', icon: 'trophy', title: 'Mes de oro',        desc: 'Consigue 30 días perfectos.', fact: 'En el siglo I, Musonio Rufo defendió que las mujeres debían estudiar filosofía igual que los hombres, algo muy poco común en su época.' },
+  // Retos
+  { id: 'ch10',     g: 'retos', icon: 'target', title: 'Retador',            desc: 'Cumple 10 retos.', fact: '«No es que tengamos poco tiempo, sino que perdemos mucho», escribió Séneca al empezar Sobre la brevedad de la vida.' },
+  { id: 'ch25',     g: 'retos', icon: 'target', title: 'Atleta del alma',    desc: 'Cumple 25 retos.', fact: 'El Enquiridión de Epicteto empieza separando lo que depende de nosotros (juicios, deseos, actos) de lo que no (cuerpo, fama, cargos). Es la llamada dicotomía del control.' },
+  { id: 'ch50',     g: 'retos', icon: 'target', title: 'Imparable',          desc: 'Cumple 50 retos.', fact: 'Séneca aconsejaba pasar algunos días con comida escasa y ropa áspera, y preguntarse: «¿Era esto lo que temía?» (Carta 18).' },
+  { id: 'ch100',    g: 'retos', icon: 'trophy', title: 'Cien batallas',      desc: 'Cumple 100 retos.', fact: 'Plutarco cuenta que Catón el Joven salía a la calle descalzo y sin túnica para acostumbrarse a avergonzarse solo de lo que de verdad es vergonzoso.' },
+  { id: 'hard5',    g: 'retos', icon: 'shield', title: 'Contra las cuerdas', desc: 'Cumple 5 retos que te resultaron muy difíciles.', fact: 'Epicteto decía que las dificultades muestran quién es cada uno: Dios, como un entrenador, te empareja con un rival duro para que te hagas campeón (Disertaciones, I, 24).' },
+  // Pensar y escribir
+  { id: 'think10',  g: 'pensar', icon: 'bulb', title: 'Pensador',            desc: 'Responde 10 preguntas del día.', fact: 'En su juicio, Sócrates dijo que una vida sin examen no merece ser vivida (Platón, Apología, 38a).' },
+  { id: 'think50',  g: 'pensar', icon: 'bulb', title: 'Torre de Montaigne',  desc: 'Responde 50 preguntas del día.', fact: 'Montaigne se retiró a los 38 años a la torre de su castillo para escribir sus Ensayos, y mandó grabar frases de autores clásicos en las vigas de su biblioteca.' },
+  { id: 'notes5',   g: 'pensar', icon: 'pen',  title: 'Escritor',            desc: 'Escribe 5 notas.', fact: 'En 1986, James Pennebaker vio que los estudiantes que escribían unos días sobre experiencias difíciles acudían después menos al servicio médico que los que escribían de temas triviales.' },
+  { id: 'notes25',  g: 'pensar', icon: 'pen',  title: 'Para sí mismo',       desc: 'Escribe 25 notas.', fact: 'Los manuscritos de las Meditaciones de Marco Aurelio las titulan «Ta eis heautón»: «Para sí mismo». Era su cuaderno personal.' },
+  { id: 'deep10',   g: 'pensar', icon: 'pen',  title: 'Pluma profunda',      desc: 'Escribe 10 notas de 40 palabras o más.', fact: 'Virginia Woolf llevó un diario durante más de veinticinco años; publicado, ocupa cinco volúmenes.' },
+  { id: 'words5k',  g: 'pensar', icon: 'book', title: '5.000 palabras',      desc: 'Escribe 5.000 palabras en tu diario.', fact: 'Ana Frank empezó a reescribir su diario pensando en publicarlo después de oír por la radio, en 1944, que tras la guerra se recogerían diarios y cartas de aquellos años.' },
+  // Cultura y memoria
+  { id: 'read10',   g: 'cultura', icon: 'book',    title: 'Erudito',            desc: 'Lee 10 píldoras de cultura.', fact: 'Séneca aconsejaba leer a fondo a pocos autores: «Quien está en todas partes no está en ninguna» (Carta 2).' },
+  { id: 'read30',   g: 'cultura', icon: 'column',  title: 'Mente renacentista', desc: 'Lee 30 píldoras de cultura.', fact: 'Los cuadernos que se conservan de Leonardo da Vinci suman unas 7.000 páginas, y se cree que son solo una parte de los que escribió.' },
+  { id: 'read60',   g: 'cultura', icon: 'column',  title: 'Biblioteca andante', desc: 'Lee 60 píldoras de cultura.', fact: 'La Biblioteca de Alejandría pudo reunir decenas o cientos de miles de rollos. Las cifras antiguas varían tanto que nadie sabe cuántos fueron.' },
+  { id: 'polymath', g: 'cultura', icon: 'compass', title: 'Polímata',           desc: 'Lee al menos una píldora de cada tema.', fact: 'Hipatia de Alejandría enseñó matemáticas, astronomía y filosofía a finales del siglo IV y principios del V, y fue una de las sabias más respetadas de su ciudad.' },
+  { id: 'memory10', g: 'cultura', icon: 'brain',   title: 'Memoria de elefante', desc: 'Lleva 10 píldoras a la caja 3 de repaso.', fact: 'En 1885, Hermann Ebbinghaus midió en sí mismo cómo se olvida: sin repasar, buena parte de lo aprendido se pierde en pocos días. Es la curva del olvido.' },
+  { id: 'memory30', g: 'cultura', icon: 'brain',   title: 'Palacio de la memoria', desc: 'Lleva 10 píldoras a la última caja de repaso.', fact: 'Cicerón cuenta que Simónides de Ceos identificó a los muertos de un banquete derrumbado recordando dónde se sentaba cada uno. Ese sería el origen del método de los lugares.' },
+  { id: 'review50', g: 'cultura', icon: 'refresh', title: 'Repaso espaciado',   desc: 'Haz 50 repasos de memoria.', fact: 'Repartir el estudio en varias sesiones separadas funciona mejor que concentrarlo todo de golpe. Es el efecto de espaciado, uno de los resultados más replicados de la psicología.' },
+  // Biblioteca
+  { id: 'books1',   g: 'libros', icon: 'book',   title: 'Primer libro',  desc: 'Marca un libro como leído.', fact: 'Séneca criticaba a quienes acumulaban miles de libros como adorno: ¿de qué sirven, si su dueño apenas lee los títulos? (Sobre la tranquilidad del ánimo, 9).' },
+  { id: 'books5',   g: 'libros', icon: 'book',   title: 'Lector',        desc: 'Marca 5 libros como leídos.', fact: 'De la Biblia de Gutenberg, impresa hacia 1455, se calcula que se hicieron unas 180 copias, unas en papel y otras en pergamino.' },
+  { id: 'books20',  g: 'libros', icon: 'column', title: 'Bibliófilo',    desc: 'Marca 20 libros como leídos.', fact: 'En el libro I de las Meditaciones, Marco Aurelio agradece a Junio Rústico, entre otras cosas, haberle prestado las Disertaciones de Epicteto.' },
+  // Calma
+  { id: 'calm5',    g: 'calma', icon: 'lotus',  title: 'Mente serena',  desc: 'Completa 5 prácticas guiadas.', fact: 'Jon Kabat-Zinn creó en 1979 el programa de reducción del estrés basado en mindfulness (MBSR), en la Facultad de Medicina de la Universidad de Massachusetts.' },
+  { id: 'calm25',   g: 'calma', icon: 'lotus',  title: 'Lago en calma', desc: 'Completa 25 prácticas guiadas.', fact: 'En un estudio de 2011 (Hölzel y colaboradores), tras ocho semanas de MBSR se midieron cambios en la densidad de materia gris de zonas como el hipocampo.' },
+  { id: 'tools5',   g: 'calma', icon: 'shield', title: 'Resiliente',    desc: 'Usa 5 herramientas en momentos difíciles.', fact: 'Albert Ellis y Aaron Beck, padres de la terapia cognitiva, citaban a Epicteto: no nos perturban las cosas, sino las opiniones que tenemos sobre ellas (Enquiridión, 5).' },
+  { id: 'tools20',  g: 'calma', icon: 'shield', title: 'Ciudadela interior', desc: 'Usa 20 herramientas en momentos difíciles.', fact: 'Marco Aurelio llamaba a la mente libre de pasiones una ciudadela: un refugio al que retirarse y donde nada externo puede entrar (Meditaciones, VIII, 48).' },
+  // Expresión oral
+  { id: 'oral1',    g: 'voz', icon: 'wave', title: 'Primera palabra', desc: 'Explica una píldora en voz alta.', fact: 'Plutarco cuenta que Demóstenes corregía su mala pronunciación ensayando discursos con piedrecitas en la boca.' },
+  { id: 'oral10',   g: 'voz', icon: 'wave', title: 'Orador',          desc: 'Explica 10 píldoras en voz alta.', fact: 'Ya siendo abogado, Cicerón viajó a Grecia y a Rodas para perfeccionar su oratoria con el maestro Molón.' },
+  // Carácter
+  { id: 'virtues',  g: 'caracter', icon: 'column',  title: 'Las cuatro virtudes', desc: 'Entrena cada una de las cuatro virtudes.', fact: 'Sabiduría, justicia, coraje y templanza: las cuatro virtudes cardinales aparecen ya en Platón, y los estoicos las hicieron el centro de su ética.' },
+  { id: 'area3',    g: 'caracter', icon: 'spark',   title: 'Atributo nivel 3',   desc: 'Sube cualquier atributo de carácter a nivel 3.', fact: 'La palabra «ética» viene del griego êthos, que significa carácter o costumbre: la forma de ser que se forja con lo que haces.' },
+  { id: 'area5',    g: 'caracter', icon: 'spark',   title: 'Prokopton',          desc: 'Sube cualquier atributo de carácter a nivel 5.', fact: 'Los estoicos llamaban prokopton al que progresa: nadie es un sabio perfecto, pero cualquiera puede avanzar hacia la virtud.' },
+  { id: 'all2',     g: 'caracter', icon: 'scales',  title: 'Equilibrio',         desc: 'Lleva los 8 atributos de carácter a nivel 2.', fact: 'Para los estoicos las virtudes van unidas: no se puede tener una del todo sin las demás. Es la llamada unidad de las virtudes.' },
+  { id: 'lvl5',     g: 'caracter', icon: 'column',  title: 'Nivel 5',            desc: 'Llega al nivel 5.', fact: 'Marco Aurelio fue alumno toda la vida: en el libro I de sus Meditaciones agradece lo que aprendió de 16 personas distintas, de su familia a sus maestros.' },
+  { id: 'lvl10',    g: 'caracter', icon: 'trophy',  title: 'Sabio',              desc: 'Llega al nivel 10.', fact: 'Séneca escribe que el hombre de bien de primera categoría quizá nace, como el ave fénix, una vez cada quinientos años (Carta 42).' },
+  // Conócete
+  { id: 'known',    g: 'conocerte', icon: 'compass', title: 'Conócete a ti mismo', desc: 'Completa el test inicial.', fact: '«Conócete a ti mismo» estaba inscrito en el templo de Apolo en Delfos, junto a otras máximas como «Nada en exceso».' },
+  { id: 'known10',  g: 'conocerte', icon: 'map',     title: 'Explorador interior', desc: 'Responde 10 preguntas para conocerte.', fact: 'Benjamin Franklin se propuso 13 virtudes; trabajaba una cada semana y anotaba sus faltas en una tabla, día a día.' },
+  { id: 'retest',   g: 'conocerte', icon: 'refresh', title: 'Mírate otra vez',     desc: 'Repite el test para ver cómo has cambiado.', fact: 'Séneca pedía a Lucilio que se observara y se juzgara a sí mismo como si fuera otro: primero acusador, luego juez y, al final, abogado (Carta 28).' },
+  { id: 'gratitude30', g: 'conocerte', icon: 'heart', title: 'Agradecido',         desc: 'Anota algo que agradeces en 30 noches.', fact: 'En un estudio de 2003, Emmons y McCullough vieron que quienes anotaban cada semana cosas que agradecían valoraban mejor su vida que quienes anotaban molestias.' },
+  { id: 'mentor1',  g: 'conocerte', icon: 'spark',   title: 'Buscar un mentor',    desc: 'Pide consejo a tu mentor.', fact: 'Séneca recomendaba elegir a alguien cuya vida y palabras admires, e imaginarlo siempre como testigo de lo que haces (Carta 11).' },
+  { id: 'cloud',    g: 'conocerte', icon: 'lock',    title: 'Bajo llave',          desc: 'Guarda tus datos cifrados en la nube.', fact: 'Según Suetonio, Julio César cifraba sus mensajes cambiando cada letra por la que estaba tres puestos más adelante en el alfabeto.' },
 ];
 
 // Temas para escribir en la sección Pensar

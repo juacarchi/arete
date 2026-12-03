@@ -408,30 +408,65 @@ export function stats() {
     perfect: days.filter(isPerfect).length,
     active: days.filter(isActive).length,
     early: days.some(d => d.morningDone && d.morningAt && new Date(d.morningAt).getHours() < 9),
+    earlyCount: days.filter(d => d.morningDone && d.morningAt && new Date(d.morningAt).getHours() < 9).length,
+    mornings: days.filter(d => d.morningDone).length,
+    evenings: days.filter(d => d.eveningDone).length,
+    gratitude: days.filter(d => filled(d.gratitude)).length,
+    hard: days.reduce((a, d) => a + (d.challenges || []).filter(c => c.done && c.feel === 'dificil').length, 0),
     morningVirtues: new Set(days.filter(d => d.morningDone && d.virtue).map(d => d.virtue)).size,
   };
 }
 
+// Puntos de entrenamiento por área (los calcula progress.js; se inyectan para evitar dependencias circulares)
+let areaPoints = () => ({ areas: {}, mind: {} });
+export const useAreaPoints = fn => { areaPoints = fn; };
+const lvlOf = pts => 1 + Math.floor(Math.sqrt((pts || 0) / 8));
+const wordsOf = t => (t || '').trim().split(/\s+/).filter(Boolean).length;
+const booksRead = () => [...(state.library || []), ...Object.values(state.bookStatus || {})].filter(b => b.status === 'read').length;
+const count = (list, fn) => list.filter(fn).length;
 const RULES = {
-  known: () => state.profile.assessed,
-  known10: () => state.profile.known.length >= 10,
-  read10: () => Object.keys(state.read || {}).length >= 10,
-  books5: () => [...(state.library || []), ...Object.values(state.bookStatus || {})].filter(b => b.status === 'read').length >= 5,
-  memory10: () => Object.values(state.cards || {}).filter(c => c.box >= 3).length >= 10,
-  read30: () => Object.keys(state.read || {}).length >= 30,
-  tools5: () => state.notes.filter(n => n.kind === 'tool').length >= 5,
-  first: (s) => s.active > 0,
-  perfect: (s) => s.perfect > 0,
-  streak3: (s, st) => st.best >= 3,
-  streak7: (s, st) => st.best >= 7,
-  streak30: (s, st) => st.best >= 30,
-  early: (s) => s.early,
-  ch10: (s) => s.challenges >= 10,
-  ch50: (s) => s.challenges >= 50,
-  think10: (s) => s.reflections >= 10,
-  notes5: () => state.notes.length >= 5,
-  calm5: (s) => s.practices >= 5,
-  virtues: (s) => s.morningVirtues >= 4,
+  // Constancia
+  streak3: (s, st) => st.best >= 3, streak7: (s, st) => st.best >= 7, streak14: (s, st) => st.best >= 14,
+  streak30: (s, st) => st.best >= 30, streak60: (s, st) => st.best >= 60, streak100: (s, st) => st.best >= 100, streak365: (s, st) => st.best >= 365,
+  // Mañana y noche
+  first: s => s.active > 0,
+  morning10: s => s.mornings >= 10, morning50: s => s.mornings >= 50,
+  early: s => s.early, early10: s => s.earlyCount >= 10,
+  evening10: s => s.evenings >= 10, evening50: s => s.evenings >= 50,
+  perfect: s => s.perfect >= 1, perfect7: s => s.perfect >= 7, perfect30: s => s.perfect >= 30,
+  // Retos
+  ch10: s => s.challenges >= 10, ch25: s => s.challenges >= 25, ch50: s => s.challenges >= 50, ch100: s => s.challenges >= 100,
+  hard5: s => s.hard >= 5,
+  // Pensar y escribir
+  think10: s => s.reflections >= 10, think50: s => s.reflections >= 50,
+  notes5: () => state.notes.length >= 5, notes25: () => state.notes.length >= 25,
+  deep10: () => count(state.notes, n => wordsOf(n.body) >= 40) >= 10,
+  words5k: () => state.notes.reduce((a, n) => a + wordsOf(n.body), 0) >= 5000,
+  // Cultura y memoria
+  read10: () => Object.keys(state.read || {}).length >= 10, read30: () => Object.keys(state.read || {}).length >= 30, read60: () => Object.keys(state.read || {}).length >= 60,
+  polymath: () => [...new Set(CULTURE.map(c => c.cat))].every(cat => CULTURE.some(c => c.cat === cat && state.read?.[c.id])),
+  memory10: () => count(Object.values(state.cards || {}), c => c.box >= 3) >= 10,
+  memory30: () => count(Object.values(state.cards || {}), c => c.box >= INTERVALS.length - 1) >= 10,
+  review50: () => Object.values(state.cards || {}).reduce((a, c) => a + (c.reps || 0), 0) >= 50,
+  // Biblioteca
+  books1: () => booksRead() >= 1, books5: () => booksRead() >= 5, books20: () => booksRead() >= 20,
+  // Calma
+  calm5: s => s.practices >= 5, calm25: s => s.practices >= 25,
+  tools5: () => count(state.notes, n => n.kind === 'tool') >= 5, tools20: () => count(state.notes, n => n.kind === 'tool') >= 20,
+  // Expresión oral
+  oral1: () => (state.oral || []).length >= 1, oral10: () => (state.oral || []).length >= 10,
+  // Carácter
+  virtues: s => s.morningVirtues >= 4,
+  area3: () => AREA_IDS.some(a => lvlOf(areaPoints().areas[a]) >= 3),
+  area5: () => AREA_IDS.some(a => lvlOf(areaPoints().areas[a]) >= 5),
+  all2: () => AREA_IDS.every(a => lvlOf(areaPoints().areas[a]) >= 2),
+  lvl5: () => levelInfo().lvl >= 5, lvl10: () => levelInfo().lvl >= 10,
+  // Conócete
+  known: () => state.profile.assessed, known10: () => state.profile.known.length >= 10,
+  retest: () => state.profile.history.length >= 2,
+  gratitude30: s => s.gratitude >= 30,
+  mentor1: () => !!state.ai?.mentor,
+  cloud: () => !!state.cloud?.lastSync,
 };
 // Devuelve las insignias nuevas desbloqueadas
 export function checkAchievements() {
