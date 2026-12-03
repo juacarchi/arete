@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -53,11 +53,9 @@ function go(t) {
 function render() { renderHud(); views[tab](); }
 
 function renderHud() {
-  const lv = S.levelInfo(), st = S.streaks();
+  const st = S.streaks();
   $('#hud').innerHTML = `
-    <button class="hud-item lvl" data-go="perfil" title="Nivel ${lv.lvl} · ${lv.title}">${icon('column')}<b>${lv.lvl}</b></button>
-    <span class="hud-item streak ${st.todayOk ? 'on' : ''}" title="Racha de días">${icon('flame')}<b>${st.cur}</b></span>
-    <span class="hud-item xp" title="Experiencia total">${icon('bolt')}<b>${S.totalXP()}</b></span>`;
+    <button class="hud-item streak ${st.todayOk ? 'on' : ''}" data-go="perfil" aria-label="Racha: ${st.cur} ${st.cur === 1 ? 'día seguido' : 'días seguidos'}">${icon('flame')}<b>${st.cur}</b></button>`;
 }
 
 /* ═════════════ HOY ═════════════ */
@@ -74,7 +72,7 @@ function renderHoy() {
   const perfect = S.isPerfect(d);
   const goalPct = Math.min(100, Math.round(100 * xp / DAILY_GOAL));
   const dayNum = Object.keys(state.days).filter(k => k < todayKey() && S.isActive(state.days[k])).length + 1;
-  const offsets = [0, 52, 78, 52, 0, -52, -78];
+  const offsets = [0, 56, 0, -56];
   const hint = xp === 0 ? 'Tu primera misión te espera.' : xp < DAILY_GOAL ? `Te faltan ${DAILY_GOAL - xp} XP para tu objetivo.` : perfect ? 'Día perfecto. Descansa con la conciencia tranquila.' : 'Objetivo cumplido. ¿Vas a por el día perfecto?';
 
   view.innerHTML = `
@@ -108,7 +106,8 @@ function renderHoy() {
 
     <div class="unit c-${AREAS[d.focus].color}">
       <div><small>Día ${dayNum} · Tu enfoque</small><h2>${AREAS[d.focus].name}</h2>
-        <p>${d.morningDone ? `«${esc(d.intention)}»` : esc(AREAS[d.focus].desc)}</p></div>
+        <p>${d.morningDone ? `«${esc(d.intention)}»` : esc(AREAS[d.focus].desc)}</p>
+        ${focusStatHTML(d.focus)}</div>
       <span class="unit-ic">${icon(AREAS[d.focus].icon)}</span>
     </div>
 
@@ -116,9 +115,14 @@ function renderHoy() {
       ${ms.map((m, i) => nodeHTML(m, i === next, offsets[i % offsets.length])).join('')}
       <div class="node-wrap" style="--x:${offsets[ms.length % offsets.length]}px">
         <button class="node chest ${perfect ? 'done c-gold' : 'locked'}" data-action="chest" aria-label="Cofre del día perfecto">${icon('trophy')}</button>
-        <span class="node-label"><b>Día perfecto</b><small>+${XP.perfect} XP extra</small></span>
+        <span class="node-label"><b>Día perfecto</b><small>Mañana, reto y noche · +${XP.perfect} XP</small></span>
       </div>
     </div>
+    <h3 class="sec">Extras <span class="muted small">si te apetece</span></h3>
+    <div class="extras">${S.extras(d).map(e => `
+      <button class="extra c-${NODE_COLOR[e.kind]} ${e.done ? 'done' : ''}" data-action="mission" data-id="${e.id}">
+        <span class="opt-ic">${icon(e.done ? 'check' : NODE_ICON[e.kind])}</span><b>${esc(e.title)}</b><small>${e.done ? 'Hecho' : `+${e.xp} XP`}</small>
+      </button>`).join('')}</div>
     <button class="sos-link" data-go="herramientas">${icon('heart')}<span>¿Un momento difícil? <b>Abre tus herramientas</b></span>${icon('chev', 'chev')}</button>`;
 }
 
@@ -337,48 +341,87 @@ function stopOralAll() {
 }
 
 /* ── Entrenamiento: lo que ganas al hacer cosas ── */
+// Atributos estilo carta de jugador: cada área tiene una valoración (10–99) y un nivel
+const ABBR = { serenidad: 'SER', disciplina: 'DIS', coraje: 'COR', juicio: 'PER', conexion: 'CON', proposito: 'PRO', presencia: 'PRE', autocompasion: 'AUT', cultura: 'CUL', memoria: 'MEM', oral: 'ORA', escritura: 'ESC' };
+const MIND_ICON = { cultura: 'book', memoria: 'refresh', oral: 'wave', escritura: 'pen' };
+const pctOf = pts => Math.round(100 * P.levelProgress(pts));
 function gainsBetween(b = { areas: {}, mind: {} }, a = { areas: {}, mind: {} }) {
   const out = [];
-  AREA_IDS.forEach(k => { const d = (a.areas[k] || 0) - (b.areas[k] || 0); if (d > 0) out.push({ k, name: AREAS[k].name, color: AREAS[k].color, d, up: P.levelOf(a.areas[k]) > P.levelOf(b.areas[k]), lvl: P.levelOf(a.areas[k]) }); });
-  Object.keys(P.MIND).forEach(k => { const d = (a.mind[k] || 0) - (b.mind[k] || 0); if (d > 0) out.push({ k, name: P.MIND[k], color: 'teal', d, up: P.levelOf(a.mind[k]) > P.levelOf(b.mind[k]), lvl: P.levelOf(a.mind[k]) }); });
+  const add = (k, name, color, ic, pb = 0, pa = 0) => { if (pa > pb) out.push({ k, name, color, ic, d: pa - pb, b: pb, a: pa, up: P.levelOf(pa) > P.levelOf(pb), lvl: P.levelOf(pa) }); };
+  AREA_IDS.forEach(k => add(k, AREAS[k].name, AREAS[k].color, AREAS[k].icon, b.areas[k], a.areas[k]));
+  Object.keys(P.MIND).forEach(k => add(k, P.MIND[k], 'teal', MIND_ICON[k], b.mind[k], a.mind[k]));
   return out.sort((x, y) => y.d - x.d);
+}
+function statRowHTML({ name, color, ic, pts, week, gain }) {
+  const shown = gain ? gain.b : pts;
+  return `
+    <div class="stat-row c-${color} ${gain ? 'gain-row' : ''}">
+      <b class="stat-num">${P.rating(shown)}</b>
+      <div class="stat-main">
+        <div class="stat-head"><span class="stat-name">${icon(ic)}${esc(name)}</span>
+          <span class="stat-meta">${gain ? `<em class="up">+${gain.d}</em>` : week ? `<em class="up">▲ ${week}</em>` : ''}<span class="lvl-pill">Nv ${P.levelOf(shown)}</span></span></div>
+        <div class="bar stat-bar"><i style="width:${pctOf(shown)}%"></i></div>
+      </div>
+      ${gain?.up ? `<span class="lvl-pop">¡Nivel ${gain.lvl}!</span>` : ''}
+    </div>`;
 }
 function gainsHTML(g) {
   if (!g.length) return '';
-  return `<div class="gains">${g.map(x => `<span class="gain c-${x.color}">+${x.d} ${esc(x.name)}</span>`).join('')}</div>
-    ${g.filter(x => x.up).map(x => `<div class="banner area-up c-${x.color}">${icon('spark')}<div><b>Tu ${esc(x.name.toLowerCase())} sube a nivel ${x.lvl}</b><small>Así se construye el carácter: con práctica.</small></div></div>`).join('')}`;
+  return `<div class="gain-list">${g.slice(0, 4).map(x => statRowHTML({ ...x, gain: x })).join('')}</div>`;
+}
+// La barra se llena, el número sube y, si cambias de nivel, la barra estalla y vuelve a empezar
+function countUp(el, from, to, ms = 800) {
+  const t0 = Date.now();
+  const iv = setInterval(() => {
+    const k = Math.min(1, (Date.now() - t0) / ms);
+    el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+    if (k >= 1) clearInterval(iv);
+  }, 33);
+}
+function animateGains(g) {
+  const rows = $$('.gain-row');
+  g.slice(0, 4).forEach((x, i) => setTimeout(() => {
+    const row = rows[i]; if (!row) return;
+    const bar = row.querySelector('.stat-bar i'), num = row.querySelector('.stat-num'), pill = row.querySelector('.lvl-pill');
+    row.classList.add('live'); countUp(num, P.rating(x.b), P.rating(x.a), x.up ? 1300 : 800);
+    if (!x.up) { bar.style.width = `${pctOf(x.a)}%`; sfx.tap(); return; }
+    bar.style.width = '100%';
+    setTimeout(() => {
+      row.classList.add('leveled'); if (pill) pill.textContent = `Nv ${x.lvl}`;
+      sfx.levelUp(); haptic([30, 60, 30]); confetti(70);
+      bar.style.transition = 'none'; bar.style.width = '0%';
+      void bar.offsetWidth; // aplica el 0 % antes de volver a llenar
+      bar.style.transition = ''; bar.style.width = `${pctOf(x.a)}%`;
+    }, 700);
+  }, 500 + i * 650));
+}
+// En Hoy: cómo va el atributo que entrenas hoy
+function focusStatHTML(area) {
+  const pts = P.allTime().areas[area] || 0;
+  return `<div class="unit-stat"><b>${P.rating(pts)}</b><div class="bar"><i style="width:${pctOf(pts)}%"></i></div><small>${ABBR[area]} · Nv ${P.levelOf(pts)}</small></div>`;
 }
 function areteHTML() {
-  const all = P.allTime(), wk = P.week(), pw = P.prevWeek();
-  const sum = o => Object.values(o.areas).reduce((s, x) => s + x, 0) + Object.values(o.mind).reduce((s, x) => s + x, 0);
-  const wkT = sum(wk), pwT = sum(pw);
-  const ser = P.series(21); const max = Math.max(4, ...ser.map(x => x.total));
-  const areaRow = (k, name, color, iconName, pts, wpts) => { const lvl = P.levelOf(pts); const from = P.nextLevelAt(lvl - 1), to = P.nextLevelAt(lvl); return `
-    <div class="vrow"><span class="opt-ic c-${color}">${icon(iconName)}</span>
-      <div><div class="row between"><b>${esc(name)} <span class="lvl-pill">Nv ${lvl}</span></b><span class="muted small">${wpts ? `+${wpts} esta semana` : ''}</span></div>
-      <div class="bar"><i class="c-${color}" style="width:${Math.round(100 * ((pts || 0) - from) / (to - from))}%"></i></div></div></div>`; };
+  const all = P.allTime(), wk = P.week(), lv = S.levelInfo();
+  const avg = list => Math.round(list.reduce((a, b) => a + b, 0) / list.length);
+  const car = avg(AREA_IDS.map(k => P.rating(all.areas[k])));
+  const mente = avg(Object.keys(P.MIND).map(k => P.rating(all.mind[k])));
+  const byPts = AREA_IDS.slice().sort((x, y) => (all.areas[y] || 0) - (all.areas[x] || 0));
   return `
-    <section class="card arete-card">
-      <p class="muted small">Areté es excelencia en dos dimensiones: tu <b>carácter</b>, que se entrena con hábitos, y tu <b>mente</b>, que se cultiva aprendiendo. Todo lo que haces en la app suma aquí, sin esperar al test.</p>
-
-      <div class="week-chart">
-        <div class="row between"><b>Tu entrenamiento</b><span class="muted small">${wkT} puntos esta semana${pwT ? ` · ${wkT >= pwT ? '+' : ''}${wkT - pwT} vs la anterior` : ''}</span></div>
-        <div class="bars">${ser.map(x => `<i class="${x.k === P.today() ? 'today' : ''}" style="height:${Math.max(4, Math.round(100 * x.total / max))}%" title="${x.k}: ${x.total}"></i>`).join('')}</div>
-        <div class="bars-lbl"><span>hace 3 semanas</span><span>hoy</span></div>
+    <section class="player-card">
+      <div class="pc-top">
+        <div class="pc-ovr"><b>${car}</b><small>Carácter</small></div>
+        <div class="pc-id"><span class="avatar">${esc((state.name || 'A').charAt(0).toUpperCase())}</span><b>${esc(state.name || 'Tú')}</b><small>${esc(lv.title)} · Nivel ${lv.lvl}</small></div>
+        <div class="pc-ovr"><b>${mente}</b><small>Mente</small></div>
       </div>
-
+      <div class="pc-grid">${AREA_IDS.map(k => `<div class="pc-stat c-${AREAS[k].color}"><b>${P.rating(all.areas[k])}</b><small>${ABBR[k]}</small></div>`).join('')}</div>
+      <div class="pc-xp"><div class="bar"><i style="width:${Math.round(lv.pct * 100)}%"></i></div><small>${lv.into}/${lv.need} XP para el nivel ${lv.lvl + 1}</small></div>
+    </section>
+    <section class="card arete-card">
+      <p class="muted small">Cada misión entrena tus atributos. La decena de cada número es su nivel; las unidades, lo que llevas de él.</p>
       <h4 class="arete-h">${icon('shield')} Carácter</h4>
-      <div class="radar-wrap small">${radarSVG(P.trainingShape(), state.profile.assessed ? state.profile.scores : null)}</div>
-      <p class="muted small center">Relleno: lo que has entrenado en las últimas 4 semanas${state.profile.assessed ? ' · Línea discontinua: cómo te sientes según el test' : ''}.</p>
-      ${AREA_IDS.slice().sort((x, y) => (all.areas[y] || 0) - (all.areas[x] || 0)).map(k => areaRow(k, AREAS[k].name, AREAS[k].color, AREAS[k].icon, all.areas[k], wk.areas[k])).join('')}
-
+      ${byPts.map(k => statRowHTML({ name: AREAS[k].name, color: AREAS[k].color, ic: AREAS[k].icon, pts: all.areas[k], week: wk.areas[k] })).join('')}
       <h4 class="arete-h">${icon('brain')} Mente</h4>
-      ${areaRow('cultura', 'Cultura', 'teal', 'book', all.mind.cultura, wk.mind.cultura)}
-      ${areaRow('memoria', 'Memoria', 'teal', 'refresh', all.mind.memoria, wk.mind.memoria)}
-      ${areaRow('oral', 'Expresión oral', 'teal', 'wave', all.mind.oral, wk.mind.oral)}
-      ${areaRow('escritura', 'Escritura', 'teal', 'pen', all.mind.escritura, wk.mind.escritura)}
-      <div class="breadth">${P.cultureBreadth().map(c => `<div title="${esc(c.name)}"><i class="c-${c.color}" style="height:${Math.round(100 * c.read / c.total)}%"></i><small>${esc(c.name.slice(0, 4))}</small></div>`).join('')}</div>
-      <p class="muted small center">Amplitud de tu cultura por temas</p>
+      ${Object.keys(P.MIND).map(k => statRowHTML({ name: P.MIND[k], color: 'teal', ic: MIND_ICON[k], pts: all.mind[k], week: wk.mind[k] })).join('')}
     </section>`;
 }
 
@@ -598,6 +641,7 @@ function celebrate(before, { title, icon: ic, color }) {
     <footer class="flow-foot"><button class="btn3d" data-action="flow-close">Continuar</button></footer>`;
 
   requestAnimationFrame(() => requestAnimationFrame(() => { const g = $('#cel-goal'); if (g) g.style.width = `${goalA}%`; }));
+  animateGains(gains);
   haptic([20, 40, 20]);
   if (leveled || perfectNow) { sfx.levelUp(); confetti(160); }
   else { sfx.success(); if (goalReached || streakNow || fresh.length) confetti(90); }
@@ -642,9 +686,11 @@ function morningFlow() {
             <textarea data-fbind="knowNote" rows="2" placeholder="Depende de… / Antes era… / Me pasa más cuando…">${esc(d.knowNote || '')}</textarea>
           </div>`,
         valid: () => d.knowAnswer >= 0 }] : []),
-      { html: () => focusStep(d), cta: wasDone ? 'Guardar' : 'Me comprometo' },
+      { html: () => focusStep(d) },
+      { html: () => retoStep(d), cta: wasDone ? 'Guardar' : 'Me comprometo' },
     ],
     onDone: () => completeMission(() => {
+      d.pick = S.pickIndex(d);
       if (!d.morningDone) {
         d.morningDone = true; d.morningAt = Date.now();
         if (kq && d.knowAnswer >= 0) {
@@ -674,6 +720,16 @@ function focusStep(d) {
     ${vals.length ? `<p class="step-hint center">Recuerda lo que valoras: <b>${vals.map(esc).join(' · ')}</b></p>` : ''}`;
 }
 
+// El reto del día se elige por la mañana y se vive durante el día; por la noche se repasa
+function retoStep(d) {
+  const ch = byId(CHALLENGES, d.challenges[S.pickIndex(d)].id); const g = guideOf(ch.id); const T = TYPES[g.type];
+  return `
+    <div class="eyebrow">Tu reto de hoy</div>
+    <h2 class="step-title">${esc(ch.title)}</h2>
+    <div class="when-card t-${g.type}"><span class="when-ic">${icon(T.icon)}</span><div><b>${T.label}</b><p>${esc(g.when || T.hint)}</p></div></div>
+    <p class="step-sub">Vívelo durante el día. Esta noche te preguntaré cómo te ha ido. Si quieres los pasos, tócalo en tu plan de hoy.</p>
+    ${S.challengeDone(d) ? '' : `<button class="link" data-action="pick-next">${icon('refresh')} Prefiero otro reto</button>`}`;
+}
 const guideOf = id => GUIDES[id] || { type: 'action', steps: [], log: '¿Qué hiciste y qué notaste?' };
 const MODES = [['real', 'En una situación real'], ['recuerdo', 'Con un recuerdo (plan B)']];
 
@@ -751,8 +807,11 @@ function reflectionFlow() {
 }
 const charHint = t => { const n = (t || '').trim().length; return n >= 15 ? '✓ Listo para guardar' : 'Escribe al menos una frase'; };
 
+const RETO_FEELS = [...FEELS, { id: 'no', e: '🌙', l: 'Hoy no pude' }];
 function eveningFlow() {
   const d = day(); const wasDone = d.eveningDone;
+  const askReto = !S.challengeDone(d) && d.challenges?.length;
+  const retoTitle = askReto ? byId(CHALLENGES, d.challenges[S.pickIndex(d)].id).title : '';
   const ta = (key, title, sub, ph) => ({
     html: () => `<div class="eyebrow">Examen de Séneca</div><h2 class="step-title">${title}</h2><p class="step-sub">${sub}</p>
       <textarea class="tall" data-fbind="${key}" autofocus placeholder="${ph}">${esc(getPath(d, key))}</textarea>`,
@@ -761,6 +820,10 @@ function eveningFlow() {
   openFlow({
     target: d, color: 'indigo',
     steps: [
+      ...(askReto ? [{ html: () => `<div class="eyebrow">Tu reto de hoy</div><h2 class="step-title">${esc(retoTitle)}</h2><p class="step-sub">¿Lo has hecho?</p>
+          <div class="options grid2">${RETO_FEELS.map(f => `<button class="option center ${d.retoFeel === f.id ? 'on' : ''}" data-action="opt" data-key="retoFeel" data-val="${f.id}"><span class="emoji">${f.e}</span><b>${f.l}</b></button>`).join('')}</div>
+          <p class="muted small">Sin culpa: lo importante es mirarlo con honestidad.</p>`,
+        valid: () => !!d.retoFeel }] : []),
       ta('review.bien', '¿Qué has hecho bien hoy?', 'Empieza por reconocer tus aciertos, por pequeños que sean.', 'Hoy he…'),
       ta('review.mal', '¿Qué podrías haber hecho mejor?', 'Sin castigarte, como un juez justo y benévolo. ¿Qué harás distinto mañana?', 'Podría haber… Mañana voy a…'),
       { html: () => `<div class="focus-mini c-${AREAS[d.focus].color}">${icon(AREAS[d.focus].icon)}<span>Tu enfoque de hoy: <b>${AREAS[d.focus].name}</b></span></div>
@@ -772,7 +835,12 @@ function eveningFlow() {
           <div class="moods">${MOODS.map((m, i) => `<button class="mood ${d.mood === i + 1 ? 'on' : ''}" data-action="opt" data-key="mood" data-val="${i + 1}" data-num="1"><span>${m.e}</span><small>${m.l}</small></button>`).join('')}</div>`,
         valid: () => d.mood > 0, cta: wasDone ? 'Guardar' : 'Terminar el día' },
     ],
-    onDone: () => completeMission(() => { if (!d.eveningDone && d.checkin) S.checkin(d.focus, d.checkin); d.eveningDone = true; }, { wasDone, title: '¡Día cerrado!', icon: 'moon', color: 'indigo' }),
+    onDone: () => completeMission(() => {
+      if (d.retoFeel && d.retoFeel !== 'no' && !S.challengeDone(d)) {
+        const c = d.challenges[S.pickIndex(d)]; c.feel = d.retoFeel; c.done = true; S.challengeSignal(c.id, c.feel);
+      }
+      if (!d.eveningDone && d.checkin) S.checkin(d.focus, d.checkin); d.eveningDone = true;
+    }, { wasDone, title: '¡Día cerrado!', icon: 'moon', color: 'indigo' }),
   });
 }
 
@@ -1505,22 +1573,16 @@ function renderPerfil() {
 
     ${accountHTML()}
 
-    <section class="card level-card">
-      <div class="row between"><b>Nivel ${lv.lvl}</b><span class="muted small">${lv.into}/${lv.need} XP</span><b>Nivel ${lv.lvl + 1}</b></div>
-      <div class="bar thick"><i style="width:${Math.round(lv.pct * 100)}%"></i></div>
-    </section>
-
     <h3 class="sec">Tu areté</h3>
     ${areteHTML()}
 
     <h3 class="sec">Cómo te sientes (test)</h3>
     <section class="card map-card">
       ${state.profile.assessed ? `
-        <div class="radar-wrap small">${radarSVG(state.profile.scores, state.profile.history.length > 1 ? state.profile.history.at(-2).scores : null)}</div>
-        <div class="index"><b>${S.eudaimonia()}</b><span>Índice de eudaimonía · se ajusta con cada respuesta</span></div>
+        ${testEvolutionHTML()}
         <div class="area-list">${S.rankedAreas().reverse().map(a => `
           <div class="vrow"><span class="opt-ic c-${AREAS[a].color}">${icon(AREAS[a].icon)}</span>
-            <div><div class="row between"><b>${AREAS[a].name}</b><span class="muted small">${S.score(a)}</span></div>
+            <div><div class="row between"><b>${AREAS[a].name}</b><span class="muted small">${deltaHTML(a)}${S.score(a)}</span></div>
             <div class="bar"><i class="c-${AREAS[a].color}" style="width:${S.score(a)}%"></i></div></div></div>`).join('')}</div>
         <div class="row wrap" style="margin-top:14px"><button class="btn" data-action="show-map">${icon('map')} Ver análisis</button><button class="btn" data-action="assess">${icon('refresh')} Repetir test</button></div>`
       : `<p class="muted">Haz el test para descubrir tus fortalezas y tus áreas de crecimiento.</p><button class="btn3d full" style="margin-top:12px" data-action="assess">${icon('compass')} Hacer el test</button>`}
@@ -1719,6 +1781,23 @@ function resultsHTML(prev) {
     </div>`;
 }
 
+// La única gráfica: cómo te ves hoy frente a tu primer test
+const firstTest = () => state.profile.history.length > 1 ? state.profile.history[0] : null;
+function deltaHTML(a) {
+  const f = firstTest(); if (!f) return '';
+  const d = S.score(a) - (f.scores[a] ?? 50);
+  return d ? `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}</em> ` : '';
+}
+function testEvolutionHTML() {
+  const f = firstTest();
+  const since = f ? new Date(f.date).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '';
+  const firstIdx = f ? Math.round(AREA_IDS.reduce((s, a) => s + (f.scores[a] ?? 50), 0) / AREA_IDS.length) : 0;
+  const diff = S.eudaimonia() - firstIdx;
+  return `
+    <div class="radar-wrap small">${radarSVG(state.profile.scores, f ? f.scores : null)}</div>
+    ${f ? `<p class="muted small center">Relleno: hoy · Línea discontinua: tu primer test (${since})</p>` : ''}
+    <div class="index"><b>${S.eudaimonia()}</b><span>Índice de eudaimonía${f && diff ? ` · <em class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '+' : ''}${diff}</em> desde tu primer test` : ' · se ajusta con cada respuesta'}</span></div>`;
+}
 function radarSVG(scores, prev) {
   const N = AREA_IDS.length, cx = 160, cy = 150, R = 100;
   const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; const r = R * v / 100; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
@@ -1856,6 +1935,7 @@ document.addEventListener('click', e => {
       $$('[data-action="intent"],[data-action="intent-custom"]').forEach(b => b.classList.toggle('on', b === a));
       const ta = $('.custom-intent'); ta.hidden = false; ta.focus(); refreshCTA(); break;
     }
+    case 'pick-next': { const d = day(); d.pick = (S.pickIndex(d) + 1) % d.challenges.length; save(); sfx.tap(); drawFlow(0); break; }
     case 'swap-challenge': {
       const d = day(); const i = +a.dataset.i; const cur = byId(CHALLENGES, d.challenges[i].id);
       const used = new Set(d.challenges.map(c => c.id));

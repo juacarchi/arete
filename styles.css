@@ -1065,3 +1065,71 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 .moved-card > b .ic { color: var(--brand); width: 22px; height: 22px; }
 .moved-card p { margin-top: 6px; }
 .moved-card .btn3d { text-decoration: none; min-height: 46px; font-size: 14px; }
+/* ═════════════ v19 · Carta de jugador, atributos y extras ═════════════ */
+.options.grid2 { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+em.up { color: var(--green-dark, #16a34a); font-style: normal; font-weight: 900; }
+em.down { color: var(--rose-dark, #e11d48); font-style: normal; font-weight: 900; }
+.lvl-pill { font-size: 11.5px; font-weight: 900; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+
+/* Carta tipo FIFA / Pro: valoración media y 8 atributos */
+.player-card {
+  position: relative; overflow: hidden; border-radius: 22px; padding: 18px 16px 14px; margin-bottom: 14px; color: #3b2a05;
+  background: linear-gradient(150deg, #fff3c4 0%, #f7d36b 42%, #e5a82a 100%);
+  box-shadow: 0 5px 0 #b9801a, 0 10px 24px rgba(185, 128, 26, .25);
+}
+.player-card::before { content: ''; position: absolute; inset: -40% -20% auto auto; width: 70%; height: 120%; background: rgba(255, 255, 255, .25); transform: rotate(25deg); pointer-events: none; }
+.pc-top { display: grid; grid-template-columns: 70px 1fr 70px; align-items: center; gap: 8px; position: relative; }
+.pc-ovr { text-align: center; }
+.pc-ovr b { display: block; font-size: 40px; font-weight: 900; line-height: 1; }
+.pc-ovr small { font-size: 10.5px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; opacity: .8; }
+.pc-id { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
+.pc-id .avatar { width: 54px; height: 54px; font-size: 24px; border: 3px solid rgba(255, 255, 255, .7); }
+.pc-id b { font-size: 17px; }
+.pc-id small { font-size: 12px; font-weight: 800; opacity: .8; }
+.pc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 14px; position: relative; }
+.pc-stat { text-align: center; background: rgba(255, 255, 255, .45); border-radius: 12px; padding: 6px 2px; border-bottom: 3px solid var(--c); }
+.pc-stat b { display: block; font-size: 22px; font-weight: 900; line-height: 1.1; }
+.pc-stat small { font-size: 11px; font-weight: 900; letter-spacing: .06em; opacity: .75; }
+.pc-xp { margin-top: 12px; position: relative; }
+.pc-xp .bar { height: 10px; background: rgba(255, 255, 255, .5); }
+.pc-xp .bar i { background: #8a5a0b; }
+.pc-xp small { display: block; text-align: center; font-size: 11.5px; font-weight: 800; margin-top: 4px; opacity: .8; }
+
+/* Fila de atributo: número grande + barra de nivel */
+.stat-row { position: relative; display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.stat-row:last-child { margin-bottom: 0; }
+.stat-num { width: 50px; height: 50px; flex: none; display: grid; place-items: center; border-radius: 14px; font-size: 22px; font-weight: 900; color: #fff; background: var(--c); box-shadow: 0 3px 0 var(--cd, var(--c)); }
+.stat-main { flex: 1; min-width: 0; }
+.stat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
+.stat-name { display: flex; align-items: center; gap: 6px; font-weight: 800; }
+.stat-name .ic { width: 18px; height: 18px; color: var(--c); }
+.stat-meta { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.stat-bar { height: 12px; }
+
+/* En la celebración: la barra sube, el número cuenta y el nivel estalla */
+.gain-list { width: 100%; text-align: left; margin: 6px 0 14px; }
+.gain-row { padding: 10px; border-radius: 16px; background: var(--surface); border: 2px solid var(--line); opacity: .55; transition: opacity .3s, transform .3s, border-color .3s; }
+.gain-row.live { opacity: 1; transform: scale(1.02); border-color: color-mix(in srgb, var(--c) 50%, var(--line)); }
+.gain-row .stat-bar i { transition: width .65s cubic-bezier(.3, .8, .3, 1); }
+.gain-row.leveled { animation: lvl-flash .9s ease; border-color: var(--c); }
+.gain-row.leveled .stat-num { animation: lvl-bump .6s cubic-bezier(.3, 1.6, .5, 1); }
+.lvl-pop { position: absolute; right: 10px; top: -12px; padding: 3px 10px; border-radius: 999px; background: var(--c); color: #fff; font-weight: 900; font-size: 13px; box-shadow: 0 3px 0 var(--cd, var(--c)); opacity: 0; transform: scale(.4); }
+.gain-row.leveled .lvl-pop { animation: lvl-pop .5s cubic-bezier(.3, 1.7, .5, 1) forwards; }
+@keyframes lvl-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 60%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+@keyframes lvl-bump { 0% { transform: scale(1); } 40% { transform: scale(1.35) rotate(-6deg); } 100% { transform: scale(1); } }
+@keyframes lvl-pop { to { opacity: 1; transform: scale(1); } }
+
+/* Hoy: atributo del enfoque dentro de la tarjeta */
+.unit-stat { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.unit-stat b { font-size: 20px; font-weight: 900; }
+.unit-stat .bar { height: 9px; background: rgba(255, 255, 255, .3); max-width: 140px; }
+.unit-stat .bar i { background: #fff; }
+.unit-stat small { font-size: 11.5px !important; }
+
+/* Extras opcionales */
+.extras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.extra { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 12px 6px; border-radius: 16px; background: var(--surface); border: 2px solid var(--line); box-shadow: 0 3px 0 var(--line); }
+.extra b { font-size: 13px; line-height: 1.2; }
+.extra small { font-size: 12px; font-weight: 800; color: var(--muted); }
+.extra.done { opacity: .7; }
+.extra.done .opt-ic { background: var(--c); color: #fff; }

@@ -58,6 +58,13 @@ export const lastDays = n => sumRange(back(n - 1), today());
 // Nivel de cada área según los puntos acumulados (cada nivel cuesta un poco más)
 export const levelOf = pts => 1 + Math.floor(Math.sqrt((pts || 0) / 8));
 export const nextLevelAt = lvl => 8 * lvl * lvl;
+// Progreso dentro del nivel actual (0–1)
+export function levelProgress(pts) {
+  const lvl = levelOf(pts), from = nextLevelAt(lvl - 1), to = nextLevelAt(lvl);
+  return ((pts || 0) - from) / (to - from);
+}
+// Valoración estilo carta de jugador (10–99): la decena es el nivel y las unidades, lo que llevas de él
+export const rating = pts => Math.min(99, levelOf(pts) * 10 + Math.floor(levelProgress(pts) * 10));
 
 export function series(n = 21) {
   return Array.from({ length: n }, (_, i) => {

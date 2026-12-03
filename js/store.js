@@ -322,27 +322,42 @@ export function replanToday() {
   delete state.days[k]; day(k);
 }
 
-/* ── Misiones del día ── */
+/* ── El día: mañana, un reto y noche. Lo demás son extras opcionales ── */
+// El reto del día es uno de los tres candidatos: el que elijas por la mañana o, si no, el que más encaja con tu enfoque
+export function pickIndex(d) {
+  const list = d.challenges || [];
+  if (Number.isInteger(d.pick) && list[d.pick]) return d.pick;
+  const done = list.findIndex(c => c.done); if (done >= 0) return done;
+  const fit = list.findIndex(c => tagsOf(c.id)[0] === d.focus);
+  return fit >= 0 ? fit : 0;
+}
+export const challengeDone = d => (d.challenges || []).some(c => c.done);
 export function missions(d) {
+  const i = pickIndex(d); const ch = byId(CHALLENGES, d.challenges?.[i]?.id);
   return [
-    { id: 'morning', kind: 'morning', title: 'Ritual de mañana', done: d.morningDone, xp: XP.morning },
-    ...d.challenges.map((c, i) => {
-      const ch = byId(CHALLENGES, c.id);
-      return { id: `ch${i}`, kind: 'challenge', index: i, cat: ch.cat, title: ch.title, done: c.done, xp: XP.challenge };
-    }),
-    ...(d.reviewIds?.length ? [{ id: 'review', kind: 'review', title: 'Repaso de memoria', done: !!d.reviewDone, xp: XP.memory }] : []),
-    { id: 'culture', kind: 'culture', title: 'Píldora de cultura', done: !!d.cultureDone, xp: XP.culture },
-    { id: 'reflection', kind: 'reflection', title: 'Pregunta del día', done: d.reflectionDone, xp: XP.reflection },
-    { id: 'evening', kind: 'evening', title: 'Examen de la noche', done: d.eveningDone, xp: XP.evening },
+    { id: 'morning', kind: 'morning', title: 'Ritual de mañana', done: !!d.morningDone, xp: XP.morning },
+    ...(ch ? [{ id: `ch${i}`, kind: 'challenge', index: i, cat: ch.cat, title: ch.title, done: challengeDone(d), xp: XP.challenge }] : []),
+    { id: 'evening', kind: 'evening', title: 'Examen de la noche', done: !!d.eveningDone, xp: XP.evening },
   ];
 }
-export const isPerfect = d => missions(d).every(m => m.done);
-export const doneCount = d => missions(d).filter(m => m.done).length;
+export function extras(d) {
+  return [
+    { id: 'culture', kind: 'culture', title: 'Píldora de cultura', done: !!d.cultureDone, xp: XP.culture },
+    ...(d.reviewIds?.length ? [{ id: 'review', kind: 'review', title: 'Repaso de memoria', done: !!d.reviewDone, xp: XP.memory }] : []),
+    { id: 'reflection', kind: 'reflection', title: 'Pregunta del día', done: !!d.reflectionDone, xp: XP.reflection },
+  ];
+}
+// Día perfecto: mañana, reto y noche (los extras suman XP, pero no son obligatorios)
+export const isPerfect = d => !!(d.morningDone && d.eveningDone && challengeDone(d));
+export const doneCount = d => [d.morningDone, d.eveningDone, d.cultureDone, d.reviewDone, d.reflectionDone].filter(Boolean).length + (d.challenges || []).filter(c => c.done).length;
 export const isActive = d => doneCount(d) > 0 || (d.practices || []).length > 0;
 
 export function dayXP(d) {
   let x = 0;
-  for (const m of missions(d)) if (m.done) x += m.xp;
+  if (d.morningDone) x += XP.morning;
+  if (d.eveningDone) x += XP.evening;
+  for (const e of extras(d)) if (e.done) x += e.xp;
+  x += (d.challenges || []).filter(c => c.done).length * XP.challenge; // los días antiguos podían tener varios retos
   x += (d.practices || []).length * XP.practice;
   if (isPerfect(d)) x += XP.perfect;
   return x;
