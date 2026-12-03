@@ -29,3 +29,17 @@ App de crecimiento personal (estoicismo, mindfulness, psicología basada en evid
 - Dos sitios: **https://arete-app-69478.web.app** (principal, con cuenta) y GitHub Pages `juacarchi.github.io/arete` (versión antigua, muestra aviso de mudanza).
 - En Windows, PowerShell bloquea `npx.ps1`: usar **`npx.cmd`**.
 - No subir a Hosting carpetas ocultas (`firebase.json` ya las ignora).
+
+## Agent skills
+
+### Issue tracker
+
+Las tareas y specs viven como archivos markdown locales en `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Las cinco etiquetas por defecto (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) como línea `Status:`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: un `CONTEXT.md` y `docs/adr/` en la raíz (se crean cuando hagan falta). See `docs/agents/domain.md`.

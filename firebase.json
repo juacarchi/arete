@@ -13,7 +13,11 @@
       "**/node_modules/**",
       "tools/**",
       "README.md",
-      "CLAUDE.md"
+      "CLAUDE.md",
+      "docs/**",
+      "CONTEXT.md",
+      "CONTEXT-MAP.md",
+      "AGENTS.md"
     ],
     "headers": [
       {
