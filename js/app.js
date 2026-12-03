@@ -8,12 +8,13 @@ import * as AI from './ai.js';
 import { GUIDED, speak, stopSpeaking } from './meditations.js';
 import * as Oral from './oral.js';
 import * as P from './progress.js';
+import * as Cloud from './cloud.js';
 import { AREAS, AREA_IDS, ASSESSMENT, LIKERT, VALUES, KNOW, CHECKIN, CHECKIN_SCALE, AREA_INTENTIONS, DOMAINS, TRENDS } from './eudaimonia.js';
 import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '14';
+const APP_VERSION = '15';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -378,6 +379,104 @@ function areteHTML() {
       <div class="breadth">${P.cultureBreadth().map(c => `<div title="${esc(c.name)}"><i class="c-${c.color}" style="height:${Math.round(100 * c.read / c.total)}%"></i><small>${esc(c.name.slice(0, 4))}</small></div>`).join('')}</div>
       <p class="muted small center">Amplitud de tu cultura por temas</p>
     </section>`;
+}
+
+
+/* ═════════════ Cuenta con Google y nube cifrada ═════════════ */
+let cloudUser = null, cloudBusy = false, pendingRemote = null, lastPushAt = 0;
+
+function accountHTML() {
+  if (!Cloud.cloudConfigured()) return '';
+  const c = state.cloud || {};
+  if (!cloudUser) return `
+    <section class="card account-card">
+      <b>${icon('shield')} Guarda tu progreso en la nube</b>
+      <p class="muted small">Inicia sesión para no perder nada si cambias de móvil y usar Areté en varios dispositivos. Tus datos se cifran en tu móvil antes de subirse: ni Google ni nadie puede leerlos.</p>
+      <button class="google-btn" data-action="cloud-signin" ${cloudBusy ? 'disabled' : ''}>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.6 28.6A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.1.8-4.6l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+        <span>${cloudBusy ? 'Conectando…' : 'Continuar con Google'}</span>
+      </button>
+    </section>`;
+  return `
+    <section class="card account-card">
+      <div class="acc-row">
+        ${cloudUser.photoURL ? `<img src="${esc(cloudUser.photoURL)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar small">${esc((cloudUser.displayName || cloudUser.email || '?').charAt(0).toUpperCase())}</span>`}
+        <div><b>${esc(cloudUser.displayName || 'Tu cuenta')}</b><small>${esc(cloudUser.email || '')}</small></div>
+      </div>
+      ${Cloud.hasKey()
+        ? `<p class="sync-line">${icon('check')} Cifrado y sincronizado${c.lastSync ? ` · ${new Date(c.lastSync).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</p>`
+        : '<p class="sync-line warn">Falta tu frase de cifrado en este dispositivo.</p>'}
+      <div class="row wrap" style="margin-top:10px">
+        ${Cloud.hasKey() ? `<button class="btn" data-action="cloud-sync" ${cloudBusy ? 'disabled' : ''}>${icon('refresh')} ${cloudBusy ? 'Sincronizando…' : 'Sincronizar ahora'}</button>` : `<button class="btn3d" data-action="cloud-setup">${icon('shield')} Configurar cifrado</button>`}
+        <button class="btn ghost" data-action="cloud-signout">Cerrar sesión</button>
+      </div>
+    </section>`;
+}
+const refreshAccount = () => { if (tab === 'perfil') renderPerfil(); };
+
+// Tras iniciar sesión: ¿hay datos en la nube? ¿hay clave en este móvil?
+async function onCloudUser(u, err) {
+  if (err) { toast(Cloud.friendlyAuthError(err)); return; }
+  cloudUser = u || null;
+  if (!u) { refreshAccount(); return; }
+  state.cloud = { ...(state.cloud || {}), uid: u.uid, email: u.email };
+  try { localStorage.setItem('arete-v2', JSON.stringify(state)); } catch (e) { /* lleno */ }
+  try {
+    const remote = await Cloud.readRemote(u.uid);
+    if (!remote) { if (!Cloud.hasKey()) openPassCreate(); else await pushNow(); }
+    else if (!Cloud.hasKey()) { pendingRemote = remote; openPassUnlock(); }
+    else await mergeRemote(remote);
+  } catch (e) { toast(Cloud.friendlyAuthError(e)); }
+  refreshAccount();
+}
+
+// Se queda la versión más reciente (la del móvil o la de la nube)
+const localWeight = () => Object.values(state.days || {}).filter(d => S.isActive(d)).length + (state.notes || []).length;
+async function mergeRemote(remote) {
+  const last = state.cloud?.lastSync || 0;
+  const remoteChanged = (remote.updatedAt || 0) > last + 2000;
+  const localChanged = (state.updatedAt || 0) > last + 2000;
+  // Si solo cambió la nube, o cambiaron ambos y la nube es más reciente, se descarga
+  if (remoteChanged && (!localChanged || (remote.updatedAt || 0) > (state.updatedAt || 0))) {
+    const data = await Cloud.download(remote);
+    S.replaceState(data); state.cloud = { ...(state.cloud || {}), lastSync: Date.now() }; save(true);
+    lastPushAt = Date.now(); render(); toast('Datos actualizados desde la nube');
+  } else await pushNow();
+}
+
+async function pushNow(silent = true) {
+  if (!cloudUser || !Cloud.hasKey() || cloudBusy) return;
+  cloudBusy = true;
+  try {
+    await Cloud.upload(cloudUser.uid, S.cloudSnapshot());
+    lastPushAt = Date.now(); state.cloud = { ...(state.cloud || {}), lastSync: Date.now() };
+    try { localStorage.setItem('arete-v2', JSON.stringify(state)); } catch (e) { /* lleno */ }
+    if (!silent) toast('Sincronizado');
+  } catch (e) { if (!silent) toast(Cloud.friendlyAuthError(e)); }
+  finally { cloudBusy = false; refreshAccount(); }
+}
+// Sube los cambios cada poco y al salir de la app
+setInterval(() => { if (cloudUser && (state.updatedAt || 0) > lastPushAt + 1000) pushNow(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cloudUser && (state.updatedAt || 0) > lastPushAt) pushNow(); });
+
+function openPassCreate() {
+  openModal(`
+    <h2>Crea tu frase de cifrado</h2>
+    <p class="muted">Con ella se cifran tus datos en el móvil antes de subirlos. Te la pediré si usas Areté en otro dispositivo.</p>
+    <div class="warn-box">${icon('shield')}<span><b>Guárdala bien.</b> Si la olvidas, nadie podrá recuperar tus datos de la nube, ni siquiera yo.</span></div>
+    <label class="field-label" for="pass1">Frase (mínimo 8 caracteres)</label>
+    <input type="password" id="pass1" autocomplete="new-password" placeholder="Algo que recuerdes, mejor varias palabras">
+    <label class="field-label" for="pass2">Repítela</label>
+    <input type="password" id="pass2" autocomplete="new-password">
+    <div class="sheet-actions"><button class="btn3d" data-action="pass-create">${icon('check')} Cifrar y guardar</button></div>`);
+}
+function openPassUnlock() {
+  openModal(`
+    <h2>Desbloquea tus datos</h2>
+    <p class="muted">Ya tienes datos guardados en la nube. Escribe tu frase de cifrado para recuperarlos en este dispositivo.</p>
+    <label class="field-label" for="pass1">Frase de cifrado</label>
+    <input type="password" id="pass1" autocomplete="current-password">
+    <div class="sheet-actions"><button class="btn3d" data-action="pass-unlock">${icon('check')} Desbloquear</button></div>`);
 }
 
 /* ═════════════ Motor de flujos (una cosa por pantalla) ═════════════ */
@@ -1380,6 +1479,8 @@ function renderPerfil() {
       <div><h1>${esc(state.name || 'Tu perfil')}</h1><p class="muted">Nivel ${lv.lvl} · ${esc(lv.title)}</p></div>
     </section>
 
+    ${accountHTML()}
+
     <section class="card level-card">
       <div class="row between"><b>Nivel ${lv.lvl}</b><span class="muted small">${lv.into}/${lv.need} XP</span><b>Nivel ${lv.lvl + 1}</b></div>
       <div class="bar thick"><i style="width:${Math.round(lv.pct * 100)}%"></i></div>
@@ -1779,6 +1880,39 @@ document.addEventListener('click', e => {
     case 'review': reviewFlow(S.dueCards().slice(0, 6)); break;
     case 'open-card': openCard(a.dataset.id); break;
     case 'ai-tier': state.ai.tier = a.dataset.k; save(true); renderPerfil(); sfx.tap(); toast(`Mentor en modo ${AI.TIERS[a.dataset.k].name.toLowerCase()}`); break;
+    case 'cloud-signin':
+      cloudBusy = true; refreshAccount();
+      Cloud.signIn().catch(e => toast(Cloud.friendlyAuthError(e))).finally(() => { cloudBusy = false; refreshAccount(); });
+      break;
+    case 'cloud-sync': pushNow(false); break;
+    case 'cloud-setup': Cloud.readRemote(cloudUser.uid).then(r => { if (r) { pendingRemote = r; openPassUnlock(); } else openPassCreate(); }).catch(e => toast(Cloud.friendlyAuthError(e))); break;
+    case 'cloud-signout':
+      if (confirm('¿Cerrar sesión en este dispositivo? Tus datos seguirán aquí y en la nube.')) { Cloud.signOutUser().then(() => { cloudUser = null; delete state.cloud; save(true); refreshAccount(); toast('Sesión cerrada'); }); }
+      break;
+    case 'pass-create': {
+      const p1 = $('#pass1').value, p2 = $('#pass2').value;
+      if (p1.length < 8) { toast('La frase debe tener al menos 8 caracteres'); break; }
+      if (p1 !== p2) { toast('Las dos frases no coinciden'); break; }
+      a.disabled = true; a.textContent = 'Cifrando…';
+      Cloud.createVault(cloudUser.uid, p1, S.cloudSnapshot()).then(() => {
+        lastPushAt = Date.now(); state.cloud = { ...(state.cloud || {}), lastSync: Date.now() }; save(true);
+        $('#modal').hidden = true; refreshAccount(); sfx.success(); toast('Tus datos están cifrados y guardados en la nube');
+      }).catch(e => { a.disabled = false; a.textContent = 'Cifrar y guardar'; toast(Cloud.friendlyAuthError(e)); });
+      break;
+    }
+    case 'pass-unlock': {
+      const p1 = $('#pass1').value; if (!p1 || !pendingRemote) break;
+      a.disabled = true; a.textContent = 'Desbloqueando…';
+      Cloud.unlockVault(pendingRemote, p1).then(data => {
+        // Primera vez en este dispositivo: si aquí apenas hay nada, se usan los datos de la nube
+        const remoteWeight = Object.values(data.days || {}).filter(d => S.isActive(d)).length + (data.notes || []).length;
+        if (localWeight() <= 1 || confirm(`En este dispositivo hay ${localWeight()} días y escritos, y en la nube ${remoteWeight}. ¿Usar los datos de la nube? (Si cancelas, se subirán los de este dispositivo.)`)) {
+          S.replaceState(data); state.cloud = { ...(state.cloud || {}), uid: cloudUser.uid, email: cloudUser.email, lastSync: Date.now() }; save(true); lastPushAt = Date.now();
+        } else pushNow();
+        pendingRemote = null; $('#modal').hidden = true; render(); sfx.success(); toast('Datos recuperados');
+      }).catch(() => { a.disabled = false; a.textContent = 'Desbloquear'; toast('La frase no es correcta'); });
+      break;
+    }
     case 'about': openAbout(); break;
     case 'pref': { $$(`[data-action="pref"][data-k="${a.dataset.k}"]`).forEach(b => b.classList.toggle('on', b === a)); sfx.tap(); break; }
     case 'about-save': {
@@ -2017,6 +2151,7 @@ vv?.addEventListener('resize', fitViewport); vv?.addEventListener('scroll', fitV
 navigator.storage?.persist?.().catch(() => {});
 
 /* ═════════════ Inicio ═════════════ */
+if (Cloud.cloudConfigured()) Cloud.startCloud(onCloudUser).catch(() => {});
 render();
 if (!state.onboarded) onboarding();
 // Actualización automática: busca versión nueva al abrir y al volver a la app,

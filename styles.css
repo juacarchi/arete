@@ -1041,3 +1041,21 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 .breadth div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 3px; }
 .breadth i { width: 100%; min-height: 3px; border-radius: 4px 4px 0 0; background: var(--c); }
 .breadth small { font-size: 10.5px; font-weight: 800; color: var(--muted); }
+/* ═════════════ Cuenta y nube ═════════════ */
+.account-card b { display: flex; align-items: center; gap: 6px; font-weight: 900; }
+.account-card b .ic { width: 20px; height: 20px; color: var(--brand); }
+.account-card p { margin-top: 6px; }
+.google-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; margin-top: 12px; border-radius: 14px; border: 2px solid var(--line); background: #fff; color: #1f1f1f; font-weight: 800; font-size: 15.5px; box-shadow: 0 3px 0 var(--line); }
+.google-btn svg { width: 22px; height: 22px; }
+.google-btn:disabled { opacity: .6; }
+.acc-row { display: flex; align-items: center; gap: 12px; }
+.acc-row img, .avatar.small { width: 44px; height: 44px; border-radius: 50%; flex: none; font-size: 20px; box-shadow: none; }
+.acc-row b { display: block; font-weight: 900; }
+.acc-row small { color: var(--muted); font-weight: 700; }
+.sync-line { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; color: var(--green-dark); }
+.sync-line .ic { width: 18px; height: 18px; }
+.sync-line.warn { color: var(--orange-dark); }
+.warn-box { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--orange) 12%, var(--surface)); font-weight: 700; font-size: 14.5px; }
+.warn-box .ic { color: var(--orange-dark); flex: none; }
+#pass1, #pass2 { width: 100%; background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 14px 16px; font: inherit; font-weight: 600; }
+#pass1:focus, #pass2:focus { outline: none; border-color: var(--brand); }

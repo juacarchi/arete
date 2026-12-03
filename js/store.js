@@ -43,8 +43,21 @@ function migrateV1() {
 let t;
 export function save(now = false) {
   clearTimeout(t);
-  const w = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* lleno */ } };
+  const w = () => { state.updatedAt = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* lleno */ } };
   now ? w() : (t = setTimeout(w, 250));
+}
+// Lo que se sube a la nube: todo salvo la clave de la IA y los datos de sesión de este dispositivo
+export function cloudSnapshot() {
+  const { cloud, ...rest } = state;
+  return { ...rest, ai: { ...(state.ai || {}), key: undefined } };
+}
+// Sustituye los datos locales por los de la nube, conservando lo propio de este dispositivo
+export function replaceState(data) {
+  const keep = { cloud: state.cloud, aiKey: state.ai?.key };
+  Object.keys(state).forEach(k => delete state[k]);
+  Object.assign(state, data, { cloud: keep.cloud });
+  if (keep.aiKey) state.ai = { ...(state.ai || {}), key: keep.aiKey };
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* lleno */ }
 }
 
 /* ── Fechas y azar determinista ── */
