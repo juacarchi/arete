@@ -44,6 +44,8 @@ export function friendlyAuthError(e) {
   const c = e?.code || '';
   if (c.includes('popup-closed') || c.includes('cancelled')) return 'Has cerrado la ventana de inicio de sesión.';
   if (c.includes('popup-blocked')) return 'El navegador ha bloqueado la ventana. Inténtalo de nuevo.';
+  if (c.includes('configuration-not-found') || c.includes('operation-not-allowed')) return 'El inicio de sesión con Google no está activado en Firebase (Authentication → Método de acceso → Google).';
+  if (c.includes('redirect-uri-mismatch') || c.includes('invalid-continue-uri')) return 'Falta autorizar la dirección de la app en Google Cloud (URIs de redireccionamiento).';
   if (c.includes('unauthorized-domain')) return 'Este dominio no está autorizado en Firebase (Authentication → Configuración → Dominios autorizados).';
   if (c.includes('network')) return 'Sin conexión. Inténtalo cuando tengas internet.';
   if (c.includes('permission-denied')) return 'Permiso denegado por las reglas de la base de datos.';
