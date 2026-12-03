@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -92,6 +92,7 @@ function renderHoy() {
       <figcaption>${esc(q.author)} <span>· ${esc(q.src)}</span></figcaption>
     </figure>
 
+    ${movedHTML()}
     <div id="mentor">${mentorHTML()}</div>
 
     ${isIOS && !isStandalone && !state.hideInstall ? `
@@ -385,8 +386,23 @@ function areteHTML() {
 /* ═════════════ Cuenta con Google y nube cifrada ═════════════ */
 let cloudUser = null, cloudBusy = false, pendingRemote = null, lastPushAt = 0;
 
+function movedHTML() {
+  if (!Cloud.cloudConfigured() || Cloud.onHome()) return '';
+  return `
+    <section class="card moved-card">
+      <b>${icon('compass')} Areté tiene nueva casa</b>
+      <p>Para poder iniciar sesión con Google y guardar tus datos cifrados en la nube, la app se ha mudado a <b>${esc(Cloud.APP_URL.replace('https://', '').replace(/\/$/, ''))}</b>.</p>
+      <ol class="steps">
+        <li><span>Aquí: <b>Perfil → Exportar copia</b> y guárdala en Archivos.</span></li>
+        <li><span>Abre la nueva dirección en Safari y añádela a la pantalla de inicio.</span></li>
+        <li><span>Allí: <b>Perfil → Importar copia</b>. Después ya puedes borrar esta versión.</span></li>
+      </ol>
+      <div class="row wrap"><button class="btn" data-action="export">Exportar copia</button><a class="btn3d" href="${Cloud.APP_URL}" target="_blank" rel="noopener">Abrir la nueva app</a></div>
+    </section>`;
+}
 function accountHTML() {
   if (!Cloud.cloudConfigured()) return '';
+  if (!Cloud.onHome()) return movedHTML();
   const c = state.cloud || {};
   if (!cloudUser) return `
     <section class="card account-card">
@@ -2151,7 +2167,7 @@ vv?.addEventListener('resize', fitViewport); vv?.addEventListener('scroll', fitV
 navigator.storage?.persist?.().catch(() => {});
 
 /* ═════════════ Inicio ═════════════ */
-if (Cloud.cloudConfigured()) Cloud.startCloud(onCloudUser).catch(() => {});
+if (Cloud.cloudConfigured() && Cloud.onHome()) Cloud.startCloud(onCloudUser).catch(e => console.warn('Nube:', e));
 render();
 if (!state.onboarded) onboarding();
 // Actualización automática: busca versión nueva al abrir y al volver a la app,

@@ -1059,3 +1059,9 @@ button, .chip, .option, .node { touch-action: manipulation; -webkit-user-select:
 .warn-box .ic { color: var(--orange-dark); flex: none; }
 #pass1, #pass2 { width: 100%; background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 14px 16px; font: inherit; font-weight: 600; }
 #pass1:focus, #pass2:focus { outline: none; border-color: var(--brand); }
+.moved-card { border-color: var(--brand); background: var(--brand-soft); }
+.moved-card b { font-weight: 900; }
+.moved-card > b { display: flex; align-items: center; gap: 6px; }
+.moved-card > b .ic { color: var(--brand); width: 22px; height: 22px; }
+.moved-card p { margin-top: 6px; }
+.moved-card .btn3d { text-decoration: none; min-height: 46px; font-size: 14px; }

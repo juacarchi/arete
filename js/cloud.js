@@ -1,12 +1,15 @@
 // Cuenta con Google (Firebase Authentication) y copia en la nube cifrada (Cloud Firestore Lite).
 // El SDK oficial de Firebase se carga solo si hay configuración y cuando hace falta.
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, APP_URL } from './firebase-config.js';
+export { APP_URL };
 import { encryptJSON, decryptJSON, deriveKey, exportKey, importKey, newSalt } from './crypto.js';
 
 const BASE = 'https://www.gstatic.com/firebasejs/13.3.0';
 const KEY_STORE = 'arete-cloud-key'; // la clave derivada se guarda solo en este dispositivo
 
 export const cloudConfigured = () => !!firebaseConfig?.apiKey;
+// La cuenta solo funciona en la dirección definitiva (y en local para pruebas)
+export const onHome = () => [firebaseConfig?.authDomain, `${firebaseConfig?.projectId}.firebaseapp.com`, 'localhost', '127.0.0.1'].includes(location.hostname);
 let fb = null;
 
 async function init() {
