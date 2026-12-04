@@ -1260,3 +1260,61 @@ details.fold:not([open]) > summary .sec { margin-bottom: 6px; }
 .mentor-modal .mentor { border: 0; box-shadow: none; padding: 0; background: transparent; }
 .mentor-modal .mentor > summary { pointer-events: none; }
 .mentor-modal .mentor > summary .chev { display: none; }
+
+/* ═════════ Hoy v24: el día es el protagonista ═════════ */
+.hoy-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.hoy-head h1 { font-size: 20px; font-weight: 900; color: var(--text); }
+.lvl-chip { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border-radius: 14px; background: var(--surface); border: 2px solid var(--line); text-align: left; flex: none; max-width: 58%; }
+.lc-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--text); font-weight: 900; font-size: 15px; flex: none; }
+.lc-txt { display: flex; flex-direction: column; min-width: 0; }
+.lc-txt b { font-size: 12.5px; font-weight: 900; line-height: 1.1; }
+.lc-txt small { font-size: 10.5px; font-weight: 800; color: var(--muted); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-bar { display: block; height: 4px; border-radius: 4px; background: var(--surface-2); margin-top: 3px; overflow: hidden; }
+.lc-bar i { display: block; height: 100%; background: var(--muted); border-radius: 4px; }
+
+.hero-day { position: relative; overflow: hidden; border-radius: 24px; padding: 18px 18px 16px; color: #fff; margin-bottom: 22px; box-shadow: 0 6px 0 var(--hd-shadow, rgba(0, 0, 0, .15)); }
+.hero-day.t-morning { background: linear-gradient(150deg, #ffb340 0%, #ff8a3d 55%, #ff6b6b 100%); --hd-shadow: #d9632a; }
+.hero-day.t-day { background: linear-gradient(150deg, color-mix(in srgb, var(--c) 85%, #fff) 0%, var(--c) 60%, var(--cd) 100%); --hd-shadow: var(--cd); }
+.hero-day.t-night { background: linear-gradient(160deg, #3b3486 0%, #2a2560 60%, #1b1840 100%); --hd-shadow: #120f2e; }
+.hero-day.t-done { background: linear-gradient(150deg, #34c38f 0%, #1fa97a 100%); --hd-shadow: #138a61; }
+.hero-day.t-done.perfect { background: linear-gradient(150deg, #ffd34d 0%, #ffb21a 60%, #f08c00 100%); --hd-shadow: #c97400; }
+.hero-day::after { content: ''; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: rgba(255, 255, 255, .12); pointer-events: none; }
+.hd-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hd-top small { font-size: 12px; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; opacity: .9; }
+.hd-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: rgba(255, 255, 255, .2); flex: none; position: relative; z-index: 1; }
+.hd-ic .ic { width: 26px; height: 26px; color: #fff; }
+.hero-day h2 { font-size: 25px; font-weight: 900; line-height: 1.15; margin: 8px 0 6px; color: #fff; }
+.hero-day.t-day h2 { font-family: var(--serif); font-weight: 600; font-size: 22px; }
+.hero-day p { margin: 0; font-weight: 700; font-size: 15px; line-height: 1.4; opacity: .95; }
+.hd-cta { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 16px; padding: 15px; border-radius: 16px; background: #fff; color: #1d1b2e; font-weight: 900; font-size: 16.5px; box-shadow: 0 4px 0 rgba(0, 0, 0, .18); position: relative; z-index: 1; }
+.hd-cta:active { transform: translateY(4px); box-shadow: none; }
+.hd-cta .ic { width: 20px; height: 20px; }
+.hd-link { display: block; margin: 10px auto 0; color: #fff; font-weight: 800; font-size: 14px; text-decoration: underline; opacity: .9; }
+.hero-steps { display: flex; align-items: center; gap: 6px; margin-top: 16px; padding-top: 14px; border-top: 1.5px solid rgba(255, 255, 255, .25); }
+.hero-steps > i { flex: 1; height: 2px; background: rgba(255, 255, 255, .35); border-radius: 2px; }
+.hs-step { display: flex; align-items: center; gap: 5px; font-weight: 800; font-size: 12.5px; opacity: .8; }
+.hs-step .ic { width: 22px; height: 22px; padding: 3px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7); }
+.hs-step.on { opacity: 1; }
+.hs-step.on .ic { background: #fff; color: #1fa97a; border-color: #fff; }
+
+.sec-row { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 10px; }
+.sec-row h2 { font-size: 21px; font-weight: 900; }
+.sec-row h3 { font-size: 17px; font-weight: 900; }
+.retos { margin-bottom: 22px; }
+.reto-big { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px; margin-bottom: 10px; border-radius: 20px; background: color-mix(in srgb, var(--c) 12%, var(--surface)); border: 2px solid color-mix(in srgb, var(--c) 45%, transparent); box-shadow: 0 4px 0 color-mix(in srgb, var(--c) 45%, transparent); }
+.reto-big:active { transform: translateY(4px); box-shadow: none; }
+.rb-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--c); color: #fff; flex: none; box-shadow: 0 3px 0 var(--cd); }
+.rb-ic .ic { width: 28px; height: 28px; }
+.rb-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rb-txt small { color: var(--cd); font-weight: 900; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
+.rb-txt b { font-weight: 900; font-size: 17.5px; line-height: 1.2; }
+.rb-txt em { font-style: normal; color: var(--muted); font-weight: 700; font-size: 13.5px; line-height: 1.3; }
+.reto-big .chev { margin-left: auto; color: var(--cd); flex: none; }
+.reto-big.done { background: var(--surface); border-color: var(--line); box-shadow: 0 4px 0 var(--line); }
+.reto-big.done .rb-ic { background: var(--green); box-shadow: 0 3px 0 var(--green-dark); }
+.reto-big.done .rb-txt small { color: var(--green-dark); }
+.reto-big.locked { background: var(--surface); border: 2px dashed var(--line-strong); box-shadow: none; }
+.reto-big.locked .rb-ic { background: var(--locked); color: var(--locked-ink); box-shadow: none; }
+.reto-big.locked .rb-txt small { color: var(--muted); }
+.reto-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 13px; border-radius: 16px; border: 2px dashed var(--line-strong); color: var(--brand); font-weight: 900; font-size: 15px; }
+.reto-add .ic { width: 18px; height: 18px; }

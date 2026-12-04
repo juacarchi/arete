@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -68,26 +68,58 @@ function greeting() {
 
 function renderHoy() {
   const d = day(); const lv = S.levelInfo(); const k = todayKey();
-  const routines = S.routinesFor(k); const rDone = id => !!d.routinesDone?.[id];
+  const routines = S.routinesFor(k).sort((x, y) => MOMENT_ORDER[x.moment || 'morning'] - MOMENT_ORDER[y.moment || 'morning']);
+  const rDone = id => !!d.routinesDone?.[id];
   const acc = S.acceptedIdx(d); const perfect = S.isPerfect(d);
   const dayNum = Object.keys(state.days).filter(x => x < k && S.isActive(state.days[x])).length + 1;
-  const items = [d.morningDone, ...routines.map(r => rDone(r.id)), ...acc.map(i => d.challenges[i].done), d.eveningDone];
-  const done = items.filter(Boolean).length;
-  const hint = perfect ? 'Día perfecto. Descansa con la conciencia tranquila.' : !d.morningDone ? 'Tu ritual de mañana te espera.' : !d.eveningDone ? 'Vive tus retos. Por la noche, tu examen.' : 'Día cerrado. Descansa.';
-  const byMoment = m => routines.filter(r => (r.moment || 'morning') === m).map(r => taskHTML({
-    done: rDone(r.id), ic: 'check', color: 'teal', title: r.name, sub: daysLabel(r.days), xp: XP.routine,
-    check: `data-action="routine-toggle" data-id="${r.id}"`, open: `data-action="routine-edit" data-id="${r.id}"`, label: `Marcar ${r.name}` })).join('');
+  const A = AREAS[d.focus]; const h = new Date().getHours();
+  const retosDone = acc.filter(i => d.challenges[i].done).length;
+  // Qué toca ahora: la tarjeta protagonista cambia con el momento del día
+  const phase = d.eveningDone ? 'done' : (h >= 19 || h < 4) && (d.morningDone || h >= 21 || h < 4) ? 'night' : d.morningDone ? 'day' : 'morning';
+  const step = (on, ic, label) => `<span class="hs-step ${on ? 'on' : ''}">${icon(on ? 'check' : ic)}<small>${label}</small></span>`;
+  const stepper = `<div class="hero-steps">${step(d.morningDone, 'sun', 'Ritual')}<i></i>${step(acc.length && retosDone === acc.length, 'target', acc.length ? `Retos ${retosDone}/${acc.length}` : 'Retos')}<i></i>${step(d.eveningDone, 'moon', 'Examen')}</div>`;
+  const hero = {
+    morning: `
+      <div class="hero-day t-morning">
+        <div class="hd-top"><small>Día ${dayNum} · Hoy entrenas ${A.name.toLowerCase()}</small><span class="hd-ic">${icon('sun')}</span></div>
+        <h2>Empieza tu día con calma</h2>
+        <p>Un pensamiento para reflexionar, tu enfoque y el reto que vivirás hoy.</p>
+        <button class="hd-cta" data-action="mission" data-id="morning">Empezar mi ritual · 3 min ${icon('chev')}</button>
+        ${stepper}
+      </div>`,
+    day: `
+      <div class="hero-day t-day c-${A.color}">
+        <div class="hd-top"><small>Día ${dayNum} · ${A.name}</small><span class="hd-ic">${icon(A.icon)}</span></div>
+        <h2>${filled(d.intention) ? `«${esc(d.intention)}»` : 'Vive tu día con intención'}</h2>
+        <p>${acc.length > retosDone ? `Tienes ${acc.length - retosDone === 1 ? 'un reto' : `${acc.length - retosDone} retos`} por vivir. Esta noche los repasarás en tu examen.` : 'Retos al día. Esta noche, tu examen.'}</p>
+        ${stepper}
+        <button class="hd-link" data-action="mission" data-id="evening">¿Ya acabas el día? Haz ahora tu examen</button>
+      </div>`,
+    night: `
+      <div class="hero-day t-night">
+        <div class="hd-top"><small>Día ${dayNum} · Antes de dormir</small><span class="hd-ic">${icon('moon')}</span></div>
+        <h2>Examen de la noche</h2>
+        <p>${acc.some(i => !d.challenges[i].done) ? 'Repasa tu día y cuéntame cómo te han ido tus retos.' : 'Repasa tu día como haría Séneca: con honestidad y sin castigarte.'}</p>
+        <button class="hd-cta" data-action="mission" data-id="evening">Empezar el examen · 3 min ${icon('chev')}</button>
+        ${!d.morningDone ? `<button class="hd-link" data-action="mission" data-id="morning">O haz ahora tu ritual de mañana</button>` : ''}
+        ${stepper}
+      </div>`,
+    done: `
+      <div class="hero-day t-done ${perfect ? 'perfect' : ''}">
+        <div class="hd-top"><small>Día ${dayNum} · Cerrado</small><span class="hd-ic">${icon('trophy')}</span></div>
+        <h2>${perfect ? '¡Día perfecto!' : 'Día cerrado'}</h2>
+        <p>${perfect ? `Ritual, reto y examen. +${XP.perfect} XP de premio. Descansa con la conciencia tranquila.` : 'Has cerrado el día. Mañana, un paso más.'}</p>
+        ${stepper}
+      </div>`,
+  }[phase];
 
   view.innerHTML = `
-    <section class="goal">
-      <div class="goal-top">
-        <div><h1>${greeting()}</h1><p class="muted">${hint}</p></div>
-        <button class="lvl-ring" data-go="perfil" style="--p:${Math.round(lv.pct * 100)}" aria-label="Nivel ${lv.lvl}, ${esc(lv.title)}"><b>${lv.lvl}</b><small>Nivel</small></button>
-      </div>
-      <div class="lvl-line">
-        <div class="row between"><b>${esc(lv.title)}</b><span>${lv.lvl < LEVELS.length ? `Faltan ${lv.need - lv.into} XP para ${esc(LEVELS[lv.lvl])}` : `Faltan ${lv.need - lv.into} XP para el nivel ${lv.lvl + 1}`}</span></div>
-        <div class="bar"><i class="c-brand" style="width:${Math.round(lv.pct * 100)}%"></i></div>
-      </div>
+    <section class="hoy-head">
+      <div><h1>${greeting()}</h1></div>
+      <button class="lvl-chip" data-go="perfil" aria-label="Nivel ${lv.lvl}, ${esc(lv.title)}">
+        <span class="lc-n">${lv.lvl}</span>
+        <span class="lc-txt"><b>${esc(lv.title)}</b><small>${lv.need - lv.into} XP para ${lv.lvl < LEVELS.length ? esc(LEVELS[lv.lvl]) : `el nivel ${lv.lvl + 1}`}</small><i class="lc-bar"><i style="width:${Math.round(lv.pct * 100)}%"></i></i></span>
+      </button>
     </section>
 
     ${movedHTML()}
@@ -97,50 +129,38 @@ function renderHoy() {
         <b>Instala Areté en tu iPhone</b>
         <p>Toca <span class="ios-share">${icon('share')}</span> <b>Compartir</b> y después <b>«Añadir a pantalla de inicio»</b>. Funcionará como una app, a pantalla completa, y tus datos estarán más protegidos.</p>
       </div>` : ''}
+
+    ${hero}
+
+    <section class="retos">
+      <div class="sec-row"><h2>Tus retos de hoy</h2>${acc.length ? `<span class="count">${retosDone}/${acc.length}</span>` : ''}</div>
+      ${acc.map(i => { const c = d.challenges[i]; const ch = byId(CHALLENGES, c.id); if (!ch) return ''; const g = guideOf(c.id); return `
+        <button class="reto-big c-${NODE_COLOR[ch.cat]} ${c.done ? 'done' : ''}" data-action="reto-info" data-i="${i}">
+          <span class="rb-ic">${icon(c.done ? 'check' : CAT_ICON[ch.cat])}</span>
+          <span class="rb-txt"><small>${c.done ? 'Cumplido' : `${TYPES[g.type].label} · +${XP.challenge} XP`}</small><b>${esc(ch.title)}</b><em>${esc(c.done ? (FEELS.find(f => f.id === c.feel)?.l || 'Hecho') : (g.when || TYPES[g.type].hint))}</em></span>
+          ${icon('chev', 'chev')}
+        </button>`; }).join('')}
+      ${!d.morningDone ? `
+        <button class="reto-big locked" data-action="mission" data-id="morning">
+          <span class="rb-ic">${icon('lock')}</span>
+          <span class="rb-txt"><small>Se desvela en tu ritual</small><b>Tu reto de hoy te espera</b><em>Lo eliges al terminar el ritual de mañana.</em></span>
+        </button>` : ''}
+      ${d.morningDone && !d.eveningDone ? `<button class="reto-add" data-action="reto-more">${icon('plus')} Aceptar otro reto</button>` : ''}
+    </section>
+
+    <section class="moment">
+      <div class="sec-row"><h3>Tus rutinas</h3>${routines.length ? `<span class="count">${routines.filter(r => rDone(r.id)).length}/${routines.length}</span>` : ''}</div>
+      ${routines.length ? `<div class="tasks">${routines.map(r => taskHTML({
+        done: rDone(r.id), ic: 'check', color: 'teal', title: r.name, sub: `${S.MOMENTS[r.moment || 'morning']} · ${daysLabel(r.days)}`, xp: XP.routine,
+        check: `data-action="routine-toggle" data-id="${r.id}"`, open: `data-action="routine-edit" data-id="${r.id}"`, label: `Marcar ${r.name}` })).join('')}
+        <button class="task-add" data-action="routine-new">${icon('plus')} Añadir una rutina</button></div>`
+      : `<button class="add-routine" data-action="routine-new">${icon('plus')} Añade tus rutinas diarias <small>ejercicio, autocuidado…</small></button>`}
+    </section>
+
     ${!state.profile.assessed ? `
       <button class="cta-card c-brand" data-action="assess">${icon('compass')}<div><b>Conócete para que pueda guiarte</b><small>Test de 2 minutos. Personaliza tu camino.</small></div>${icon('chev', 'chev')}</button>`
     : S.needsReview() ? `
       <button class="cta-card c-violet" data-action="assess">${icon('map')}<div><b>Revisión mensual</b><small>Repite el test y mira cuánto has crecido.</small></div>${icon('chev', 'chev')}</button>` : ''}
-
-    <div class="focus-strip c-${AREAS[d.focus].color}">
-      <span class="fs-ic">${icon(AREAS[d.focus].icon)}</span>
-      <div><small>Día ${dayNum} · Tu enfoque</small><b>${AREAS[d.focus].name}</b>${d.morningDone && filled(d.intention) ? `<em>«${esc(d.intention)}»</em>` : ''}</div>
-    </div>
-
-    <div class="day-progress ${perfect ? 'perfect' : ''}">
-      <div class="row between"><b>${done} de ${items.length} hechas hoy</b><span class="dp-perfect" data-action="chest">${icon('trophy')} ${perfect ? '¡Día perfecto!' : `Día perfecto +${XP.perfect}`}</span></div>
-      <div class="bar"><i class="c-${perfect ? 'gold' : 'brand'}" style="width:${Math.round(100 * done / items.length)}%"></i></div>
-    </div>
-
-    <section class="moment">
-      <h3 class="moment-h">${icon('sun')} Mañana</h3>
-      <div class="tasks">
-        ${taskHTML({ done: d.morningDone, ic: 'sun', color: 'orange', title: 'Ritual de mañana', sub: 'Pensamiento, enfoque y tu reto', xp: XP.morning, check: 'data-action="mission" data-id="morning"', open: 'data-action="mission" data-id="morning"', next: !d.morningDone })}
-        ${byMoment('morning')}
-      </div>
-    </section>
-
-    <section class="moment">
-      <h3 class="moment-h">${icon('target')} Durante el día</h3>
-      <div class="tasks">
-        ${acc.map(i => { const c = d.challenges[i]; const ch = byId(CHALLENGES, c.id); if (!ch) return ''; const g = guideOf(c.id); return taskHTML({
-          done: c.done, ic: CAT_ICON[ch.cat], color: NODE_COLOR[ch.cat], title: ch.title, sub: c.done ? 'Reto cumplido' : `Reto · ${g.when || TYPES[g.type].hint}`, xp: XP.challenge,
-          check: `data-action="reto-info" data-i="${i}"`, open: `data-action="reto-info" data-i="${i}"` }); }).join('')}
-        ${!d.morningDone ? `<p class="task-note">${icon('target')} Tu reto lo eliges en el ritual de mañana.</p>` : ''}
-        ${byMoment('day')}
-        ${d.morningDone && !d.eveningDone ? `<button class="task-add" data-action="reto-more">${icon('plus')} Aceptar otro reto</button>` : ''}
-      </div>
-    </section>
-
-    <section class="moment">
-      <h3 class="moment-h">${icon('moon')} Noche</h3>
-      <div class="tasks">
-        ${byMoment('night')}
-        ${taskHTML({ done: d.eveningDone, ic: 'moon', color: 'indigo', title: 'Examen de la noche', sub: acc.some(i => !d.challenges[i].done) ? 'Repasa tu día y tus retos' : 'Repasa tu día', xp: XP.evening, check: 'data-action="mission" data-id="evening"', open: 'data-action="mission" data-id="evening"', next: d.morningDone && !d.eveningDone })}
-      </div>
-    </section>
-
-    <button class="add-routine" data-action="routine-new">${icon('plus')} Añadir una rutina diaria <small>ejercicio, autocuidado…</small></button>
 
     <h3 class="sec">Extras <span class="muted small">si te apetece</span></h3>
     <div class="extras">${S.extras(d).map(e => `
@@ -149,6 +169,7 @@ function renderHoy() {
       </button>`).join('')}</div>
     <button class="sos-link" data-go="herramientas">${icon('heart')}<span>¿Un momento difícil? <b>Abre tus herramientas</b></span>${icon('chev', 'chev')}</button>`;
 }
+const MOMENT_ORDER = { morning: 0, day: 1, night: 2 };
 
 // Una fila del día: el círculo marca o abre, el texto abre
 function taskHTML({ done, ic, color, title, sub, xp, check, open, next = false, label = title }) {
