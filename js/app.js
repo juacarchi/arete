@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -55,6 +55,7 @@ function render() { renderHud(); views[tab](); }
 function renderHud() {
   const st = S.streaks();
   $('#hud').innerHTML = `
+    <button class="hud-item mentor-hud" data-action="mentor-open" aria-label="Tu mentor">${icon('spark')}</button>
     <button class="hud-item streak ${st.todayOk ? 'on' : ''}" data-go="perfil" aria-label="Racha: ${st.cur} ${st.cur === 1 ? 'día seguido' : 'días seguidos'}">${icon('flame')}<b>${st.cur}</b></button>`;
 }
 
@@ -66,14 +67,16 @@ function greeting() {
 }
 
 function renderHoy() {
-  const d = day(); const ms = S.missions(d); const xp = S.dayXP(d); const lv = S.levelInfo();
-  const q = byId(QUOTES, d.quoteId) || QUOTES[0];
-  const next = ms.findIndex(m => !m.done);
-  const perfect = S.isPerfect(d);
-  const goalPct = Math.min(100, Math.round(100 * xp / DAILY_GOAL));
-  const dayNum = Object.keys(state.days).filter(k => k < todayKey() && S.isActive(state.days[k])).length + 1;
-  const offsets = [0, 56, 0, -56];
-  const hint = perfect ? 'Día perfecto. Descansa con la conciencia tranquila.' : next < 0 ? 'Todo hecho por hoy.' : xp === 0 ? 'Tu ritual de mañana te espera.' : `Siguiente: ${ms[next].title.toLowerCase()}.`;
+  const d = day(); const lv = S.levelInfo(); const k = todayKey();
+  const routines = S.routinesFor(k); const rDone = id => !!d.routinesDone?.[id];
+  const acc = S.acceptedIdx(d); const perfect = S.isPerfect(d);
+  const dayNum = Object.keys(state.days).filter(x => x < k && S.isActive(state.days[x])).length + 1;
+  const items = [d.morningDone, ...routines.map(r => rDone(r.id)), ...acc.map(i => d.challenges[i].done), d.eveningDone];
+  const done = items.filter(Boolean).length;
+  const hint = perfect ? 'Día perfecto. Descansa con la conciencia tranquila.' : !d.morningDone ? 'Tu ritual de mañana te espera.' : !d.eveningDone ? 'Vive tus retos. Por la noche, tu examen.' : 'Día cerrado. Descansa.';
+  const byMoment = m => routines.filter(r => (r.moment || 'morning') === m).map(r => taskHTML({
+    done: rDone(r.id), ic: 'check', color: 'teal', title: r.name, sub: daysLabel(r.days), xp: XP.routine,
+    check: `data-action="routine-toggle" data-id="${r.id}"`, open: `data-action="routine-edit" data-id="${r.id}"`, label: `Marcar ${r.name}` })).join('');
 
   view.innerHTML = `
     <section class="goal">
@@ -87,15 +90,7 @@ function renderHoy() {
       </div>
     </section>
 
-    ${d.morningDone ? `<figure class="quote" data-action="quote">
-      <div class="quote-ic">${icon('quote')}</div>
-      <blockquote>${esc(q.text)}</blockquote>
-      <figcaption>${esc(q.author)} <span>· ${esc(q.src)}</span></figcaption>
-    </figure>` : ''}
-
     ${movedHTML()}
-    <div id="mentor">${mentorHTML()}</div>
-
     ${isIOS && !isStandalone && !state.hideInstall ? `
       <div class="install-card">
         <button class="icon-btn x" data-action="hide-install" aria-label="Ocultar">${icon('close')}</button>
@@ -107,22 +102,46 @@ function renderHoy() {
     : S.needsReview() ? `
       <button class="cta-card c-violet" data-action="assess">${icon('map')}<div><b>Revisión mensual</b><small>Repite el test y mira cuánto has crecido.</small></div>${icon('chev', 'chev')}</button>` : ''}
 
-    <div class="unit c-${AREAS[d.focus].color}">
-      <div><small>Día ${dayNum} · Tu enfoque</small><h2>${AREAS[d.focus].name}</h2>
-        <p>${d.morningDone ? `«${esc(d.intention)}»` : esc(AREAS[d.focus].desc)}</p>
-        ${focusStatHTML(d.focus)}</div>
-      <span class="unit-ic">${icon(AREAS[d.focus].icon)}</span>
+    <div class="focus-strip c-${AREAS[d.focus].color}">
+      <span class="fs-ic">${icon(AREAS[d.focus].icon)}</span>
+      <div><small>Día ${dayNum} · Tu enfoque</small><b>${AREAS[d.focus].name}</b>${d.morningDone && filled(d.intention) ? `<em>«${esc(d.intention)}»</em>` : ''}</div>
     </div>
 
-    ${retoCardHTML(d)}
+    <div class="day-progress ${perfect ? 'perfect' : ''}">
+      <div class="row between"><b>${done} de ${items.length} hechas hoy</b><span class="dp-perfect" data-action="chest">${icon('trophy')} ${perfect ? '¡Día perfecto!' : `Día perfecto +${XP.perfect}`}</span></div>
+      <div class="bar"><i class="c-${perfect ? 'gold' : 'brand'}" style="width:${Math.round(100 * done / items.length)}%"></i></div>
+    </div>
 
-    <div class="path">
-      ${ms.map((m, i) => nodeHTML(m, i === next, offsets[i % offsets.length])).join('')}
-      <div class="node-wrap" style="--x:${offsets[ms.length % offsets.length]}px">
-        <button class="node chest ${perfect ? 'done c-gold' : 'locked'}" data-action="chest" aria-label="Cofre del día perfecto">${icon('trophy')}</button>
-        <span class="node-label"><b>Día perfecto</b><small>Mañana, reto y noche · +${XP.perfect} XP</small></span>
+    <section class="moment">
+      <h3 class="moment-h">${icon('sun')} Mañana</h3>
+      <div class="tasks">
+        ${taskHTML({ done: d.morningDone, ic: 'sun', color: 'orange', title: 'Ritual de mañana', sub: 'Pensamiento, enfoque y tu reto', xp: XP.morning, check: 'data-action="mission" data-id="morning"', open: 'data-action="mission" data-id="morning"', next: !d.morningDone })}
+        ${byMoment('morning')}
       </div>
-    </div>
+    </section>
+
+    <section class="moment">
+      <h3 class="moment-h">${icon('target')} Durante el día</h3>
+      <div class="tasks">
+        ${acc.map(i => { const c = d.challenges[i]; const ch = byId(CHALLENGES, c.id); if (!ch) return ''; const g = guideOf(c.id); return taskHTML({
+          done: c.done, ic: CAT_ICON[ch.cat], color: NODE_COLOR[ch.cat], title: ch.title, sub: c.done ? 'Reto cumplido' : `Reto · ${g.when || TYPES[g.type].hint}`, xp: XP.challenge,
+          check: `data-action="reto-info" data-i="${i}"`, open: `data-action="reto-info" data-i="${i}"` }); }).join('')}
+        ${!d.morningDone ? `<p class="task-note">${icon('target')} Tu reto lo eliges en el ritual de mañana.</p>` : ''}
+        ${byMoment('day')}
+        ${d.morningDone && !d.eveningDone ? `<button class="task-add" data-action="reto-more">${icon('plus')} Aceptar otro reto</button>` : ''}
+      </div>
+    </section>
+
+    <section class="moment">
+      <h3 class="moment-h">${icon('moon')} Noche</h3>
+      <div class="tasks">
+        ${byMoment('night')}
+        ${taskHTML({ done: d.eveningDone, ic: 'moon', color: 'indigo', title: 'Examen de la noche', sub: acc.some(i => !d.challenges[i].done) ? 'Repasa tu día y tus retos' : 'Repasa tu día', xp: XP.evening, check: 'data-action="mission" data-id="evening"', open: 'data-action="mission" data-id="evening"', next: d.morningDone && !d.eveningDone })}
+      </div>
+    </section>
+
+    <button class="add-routine" data-action="routine-new">${icon('plus')} Añadir una rutina diaria <small>ejercicio, autocuidado…</small></button>
+
     <h3 class="sec">Extras <span class="muted small">si te apetece</span></h3>
     <div class="extras">${S.extras(d).map(e => `
       <button class="extra c-${NODE_COLOR[e.kind]} ${e.done ? 'done' : ''}" data-action="mission" data-id="${e.id}">
@@ -131,19 +150,76 @@ function renderHoy() {
     <button class="sos-link" data-go="herramientas">${icon('heart')}<span>¿Un momento difícil? <b>Abre tus herramientas</b></span>${icon('chev', 'chev')}</button>`;
 }
 
-function nodeHTML(m, isNext, x) {
-  const color = NODE_COLOR[m.kind], ic = NODE_ICON[m.kind];
-  const sub = m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : m.kind === 'culture' ? `${CULT_CATS[cultById(day().cultureId)?.cat]?.name || 'Cultura'} · ${readingMinutes(cultById(day().cultureId) || CULTURE[0])} min` : m.kind === 'review' ? `${day().reviewIds.length} ${day().reviewIds.length === 1 ? 'ficha' : 'fichas'} · 1 min` : 'Repasa tu día';
+// Una fila del día: el círculo marca o abre, el texto abre
+function taskHTML({ done, ic, color, title, sub, xp, check, open, next = false, label = title }) {
   return `
-    <div class="node-wrap" style="--x:${x}px">
-      ${isNext ? '<div class="bubble">Empezar</div>' : ''}
-      <button class="node c-${color} ${m.done ? 'done' : ''} ${isNext ? 'next' : ''}" data-action="mission" data-id="${m.id}" aria-label="${esc(m.title)}">
-        ${icon(m.done ? 'check' : ic)}
-      </button>
-      <span class="node-label"><b>${esc(m.title)}</b><small>${sub} · +${m.xp} XP</small></span>
+    <div class="task c-${color} ${done ? 'done' : ''} ${next ? 'next' : ''}">
+      <button class="tk-check" ${check} aria-label="${esc(label)}">${icon(done ? 'check' : ic)}</button>
+      <button class="tk-body" ${open}><b>${esc(title)}</b><small>${esc(sub)}</small></button>
+      <span class="tk-xp">${done ? '✓' : `+${xp}`}</span>
+    </div>`;
+}
+const WD = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+function daysLabel(days = []) {
+  const s = [...days].sort().join('');
+  if (days.length === 7) return 'Todos los días';
+  if (s === '12345') return 'De lunes a viernes';
+  if (s === '06') return 'Fines de semana';
+  return [1, 2, 3, 4, 5, 6, 0].filter(w => days.includes(w)).map(w => WD[w]).join(' · ');
+}
+
+/* ── Rutinas propias ── */
+let routineDraft = null;
+function openRoutine(id) {
+  const r = (state.routines || []).find(x => x.id === id) || { name: '', moment: 'morning', days: [0, 1, 2, 3, 4, 5, 6] };
+  routineDraft = { ...r, days: [...r.days] };
+  openModal(routineHTML());
+  if (!id) setTimeout(() => $('#rt-name')?.focus(), 80);
+}
+function routineHTML() {
+  const r = routineDraft;
+  return `
+    <h2>${r.id ? 'Tu rutina' : 'Nueva rutina diaria'}</h2>
+    <p class="muted">Algo que ya haces o quieres hacer cada día. Aparecerá en tu día y suma +${XP.routine} XP al marcarla.</p>
+    <label class="field-label" for="rt-name">Nombre</label>
+    <input type="text" id="rt-name" maxlength="60" value="${esc(r.name)}" placeholder="Ejercicio, autocuidado, leer 20 minutos…">
+    <label class="field-label">¿En qué momento?</label>
+    <div class="seg3">${Object.entries(S.MOMENTS).map(([k, l]) => `<button class="${r.moment === k ? 'on' : ''}" data-action="rt-moment" data-v="${k}">${l}</button>`).join('')}</div>
+    <label class="field-label">¿Qué días?</label>
+    <div class="days7">${[1, 2, 3, 4, 5, 6, 0].map(w => `<button class="${r.days.includes(w) ? 'on' : ''}" data-action="rt-day" data-v="${w}" aria-label="${['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][w]}">${WD[w]}</button>`).join('')}</div>
+    <div class="sheet-actions">
+      <button class="btn3d" data-action="rt-save">${icon('check')} Guardar</button>
+      ${r.id ? `<button class="btn danger" data-action="rt-delete">${icon('trash')} Borrar rutina</button>` : ''}
     </div>`;
 }
 
+/* ── Retos: ver, aceptar más y proponer otro ── */
+function openReto(i) {
+  const d = day(); const c = d.challenges[i]; if (!c) return;
+  const ch = byId(CHALLENGES, c.id); const g = guideOf(c.id);
+  const accepted = S.acceptedIdx(d).includes(i);
+  openModal(`
+    <div class="eyebrow">${accepted ? 'Tu reto de hoy' : 'Reto propuesto'}</div>
+    ${retoGuideHTML(ch)}
+    ${g.practice ? `<button class="btn full practice-btn" data-action="open-practice" data-id="${g.practice}">${icon('timer')} Hacerlo con la práctica guiada</button>` : ''}
+    ${accepted
+      ? `<p class="muted small" style="margin-top:12px">${c.done ? '¡Cumplido! Lo registraste en el examen de la noche.' : 'No hace falta marcar nada ahora: esta noche, en el examen, te preguntaré cómo te ha ido.'}</p>
+         <div class="sheet-actions"><button class="btn3d" data-action="close-modal">Entendido</button></div>`
+      : `<div class="sheet-actions"><button class="btn3d" data-action="reto-accept" data-i="${i}">${icon('check')} Acepto este reto · +${XP.challenge} XP</button><button class="btn" data-action="reto-more">Ver otros</button></div>`}`);
+}
+function openMoreRetos() {
+  const d = day(); const acc = S.acceptedIdx(d);
+  const offers = d.challenges.map((c, i) => [c, i]).filter(([, i]) => !acc.includes(i));
+  openModal(`
+    <h2>Aceptar otro reto</h2>
+    <p class="muted">Solo si te apetece. Cada reto suma +${XP.challenge} XP y lo repasas en el examen de la noche.</p>
+    <div class="offers">${offers.map(([c, i]) => { const ch = byId(CHALLENGES, c.id); if (!ch) return ''; const g = guideOf(c.id); return `
+      <button class="offer c-${NODE_COLOR[ch.cat]}" data-action="reto-info" data-i="${i}">
+        <span class="rc-ic">${icon(CAT_ICON[ch.cat])}</span>
+        <span class="rc-txt"><b>${esc(ch.title)}</b><em>${esc(g.when || TYPES[g.type].hint)}</em></span>${icon('chev', 'chev')}
+      </button>`; }).join('')}</div>
+    <button class="btn full" data-action="reto-another" style="margin-top:12px">${icon('refresh')} Proponme otro distinto</button>`);
+}
 
 /* ═════════════ Mentor IA: piezas de interfaz ═════════════ */
 const NIVEL = { excelente: ['Excelente', 'green'], bien: ['Bien', 'blue'], mejorable: ['Mejorable', 'orange'], incompleto: ['Incompleto', 'rose'] };
@@ -225,11 +301,12 @@ function mentorHTML() {
     </details>`;
 }
 
+function openMentor() { state.mentorOpen = true; openModal(`<div id="mentor" class="mentor-modal">${mentorHTML()}</div>`); }
 function openRecChallenge(id) {
   const ch = byId(CHALLENGES, id); if (!ch) return;
   const g = GUIDES[id]; const d = day();
-  const slot = d.challenges.findIndex(c => byId(CHALLENGES, c.id)?.cat === ch.cat);
-  const inRoute = d.challenges.some(c => c.id === id);
+  const ix = d.challenges.findIndex(c => c.id === id);
+  const inRoute = ix >= 0 && S.acceptedIdx(d).includes(ix);
   openModal(`
     <span class="theme-pill c-${NODE_COLOR[ch.cat]}">${icon(CAT_ICON[ch.cat])} ${CATEGORIES[ch.cat]}${g ? ` · ${TYPES[g.type].label}` : ''}</span>
     <h2 style="margin-top:10px">${esc(ch.title)}</h2>
@@ -237,9 +314,8 @@ function openRecChallenge(id) {
     ${g?.steps?.length ? `<ol class="steps">${g.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
     <p class="src">${esc(ch.src)}</p>
     <div class="sheet-actions">
-      ${inRoute ? '<p class="muted center">Ya está en tu ruta de hoy.</p>'
-        : d.challenges[slot]?.done ? '<p class="muted center">Ya has completado el reto de este tipo hoy. Puedes hacerlo igualmente por tu cuenta.</p>'
-        : `<button class="btn3d" data-action="rec-add" data-id="${id}">${icon('plus')} Ponerlo en mi ruta de hoy</button>`}
+      ${inRoute ? '<p class="muted center">Ya lo has aceptado hoy.</p>'
+        : `<button class="btn3d" data-action="rec-add" data-id="${id}">${icon('check')} Aceptar este reto hoy</button>`}
     </div>`);
 }
 
@@ -744,7 +820,7 @@ function morningFlow() {
       { html: () => retoStep(d), cta: wasDone ? 'Guardar' : 'Acepto el reto' },
     ],
     onDone: () => completeMission(() => {
-      d.pick = S.pickIndex(d);
+      d.pick = S.pickIndex(d); d.accepted = [...new Set([...(d.accepted || []), d.pick])];
       if (!d.morningDone) {
         d.morningDone = true; d.morningAt = Date.now();
         if (kq && d.knowAnswer >= 0) {
@@ -798,17 +874,6 @@ function retoGuideHTML(ch, compact = false) {
     </div>
     ${g.fallback && !compact ? `<div class="planb">${icon('refresh')}<div><b>¿Y si hoy no surge la ocasión?</b><p>${esc(g.fallback)}</p></div></div>` : ''}`;
 }
-function retoCardHTML(d) {
-  if (!d.morningDone || !d.challenges?.length) return '';
-  const ch = byId(CHALLENGES, d.challenges[S.pickIndex(d)].id); if (!ch) return '';
-  const done = S.challengeDone(d); const g = guideOf(ch.id);
-  return `
-    <button class="reto-card c-${NODE_COLOR[ch.cat]} ${done ? 'done' : ''}" data-action="reto-info">
-      <span class="rc-ic">${icon(done ? 'check' : CAT_ICON[ch.cat])}</span>
-      <span class="rc-txt"><small>${done ? 'Reto cumplido' : 'Reto aceptado · lo repasas esta noche'}</small><b>${esc(ch.title)}</b><em>${esc(g.when || TYPES[g.type].hint)}</em></span>
-      ${icon('chev', 'chev')}
-    </button>`;
-}
 const guideOf = id => GUIDES[id] || { type: 'action', steps: [], log: '¿Qué hiciste y qué notaste?' };
 const MODES = [['real', 'En una situación real'], ['recuerdo', 'Con un recuerdo (plan B)']];
 
@@ -835,8 +900,22 @@ const charHint = t => { const n = (t || '').trim().length; return n >= 15 ? '✓
 const RETO_FEELS = [...FEELS, { id: 'no', e: '🌙', l: 'Hoy no pude' }];
 function eveningFlow() {
   const d = day(); const wasDone = d.eveningDone;
-  const askReto = !S.challengeDone(d) && d.challenges?.length;
-  const retoTitle = askReto ? byId(CHALLENGES, d.challenges[S.pickIndex(d)].id).title : '';
+  // Cada reto aceptado y sin cerrar se repasa aquí: ¿lo hiciste? y un registro breve
+  const pend = S.acceptedIdx(d).filter(i => !d.challenges[i].done);
+  const titleOf = i => byId(CHALLENGES, d.challenges[i].id)?.title || '';
+  const retoSteps = pend.flatMap((i, n) => [
+    { html: () => `<div class="eyebrow">${pend.length > 1 ? `Reto ${n + 1} de ${pend.length}` : 'Tu reto de hoy'}</div><h2 class="step-title">${esc(titleOf(i))}</h2><p class="step-sub">¿Lo has hecho?</p>
+        <div class="options grid2">${RETO_FEELS.map(f => `<button class="option center ${d.challenges[i].eval === f.id ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.eval" data-val="${f.id}"><span class="emoji">${f.e}</span><b>${f.l}</b></button>`).join('')}</div>
+        <p class="muted small">Sin culpa: lo importante es mirarlo con honestidad.</p>`,
+      valid: () => !!d.challenges[i].eval },
+    { html: () => { const c = d.challenges[i]; const g = guideOf(c.id); const no = c.eval === 'no'; return `
+        <div class="eyebrow">Tu reto · ${esc(titleOf(i))}</div>
+        <h2 class="step-title">${no ? '¿Qué te lo impidió?' : esc(g.log)}</h2>
+        ${!no && g.type === 'trigger' ? `<div class="seg2">${MODES.map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.mode" data-val="${k}">${l}</button>`).join('')}</div>` : ''}
+        <textarea class="tall" data-fbind="challenges.${i}.note" autofocus placeholder="${no ? 'Opcional: no surgió la ocasión, se me olvidó, me dio miedo…' : 'Basta con una o dos frases.'}">${esc(c.note || '')}</textarea>
+        <p class="muted small">${no ? 'Saberlo te ayuda a prepararlo mejor la próxima vez.' : 'Escribirlo hace que el reto no se quede solo en la cabeza.'}</p>`; },
+      valid: () => { const c = d.challenges[i]; return c.eval === 'no' || guideOf(c.id).type === 'action' || (c.note || '').trim().length >= 8; } },
+  ]);
   const ta = (key, title, sub, ph) => ({
     html: () => `<div class="eyebrow">Examen de Séneca</div><h2 class="step-title">${title}</h2><p class="step-sub">${sub}</p>
       <textarea class="tall" data-fbind="${key}" autofocus placeholder="${ph}">${esc(getPath(d, key))}</textarea>`,
@@ -845,17 +924,7 @@ function eveningFlow() {
   openFlow({
     target: d, color: 'indigo',
     steps: [
-      ...(askReto ? [{ html: () => `<div class="eyebrow">Tu reto de hoy</div><h2 class="step-title">${esc(retoTitle)}</h2><p class="step-sub">¿Lo has hecho?</p>
-          <div class="options grid2">${RETO_FEELS.map(f => `<button class="option center ${d.retoFeel === f.id ? 'on' : ''}" data-action="opt" data-key="retoFeel" data-val="${f.id}"><span class="emoji">${f.e}</span><b>${f.l}</b></button>`).join('')}</div>
-          <p class="muted small">Sin culpa: lo importante es mirarlo con honestidad.</p>`,
-        valid: () => !!d.retoFeel },
-        { html: () => { const i = S.pickIndex(d); const c = d.challenges[i]; const g = guideOf(c.id); const no = d.retoFeel === 'no'; return `
-          <div class="eyebrow">Tu reto · ${esc(retoTitle)}</div>
-          <h2 class="step-title">${no ? '¿Qué te lo impidió?' : esc(g.log)}</h2>
-          ${!no && g.type === 'trigger' ? `<div class="seg2">${MODES.map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.mode" data-val="${k}">${l}</button>`).join('')}</div>` : ''}
-          <textarea class="tall" data-fbind="challenges.${i}.note" autofocus placeholder="${no ? 'Opcional: no surgió la ocasión, se me olvidó, me dio miedo…' : 'Basta con una o dos frases.'}">${esc(c.note || '')}</textarea>
-          <p class="muted small">${no ? 'Saberlo te ayuda a prepararlo mejor la próxima vez.' : 'Escribirlo hace que el reto no se quede solo en la cabeza.'}</p>`; },
-        valid: () => d.retoFeel === 'no' || guideOf(d.challenges[S.pickIndex(d)].id).type === 'action' || (d.challenges[S.pickIndex(d)].note || '').trim().length >= 8 }] : []),
+      ...retoSteps,
       ta('review.bien', '¿Qué has hecho bien hoy?', 'Empieza por reconocer tus aciertos, por pequeños que sean.', 'Hoy he…'),
       ta('review.mal', '¿Qué podrías haber hecho mejor?', 'Sin castigarte, como un juez justo y benévolo. ¿Qué harás distinto mañana?', 'Podría haber… Mañana voy a…'),
       { html: () => `<div class="focus-mini c-${AREAS[d.focus].color}">${icon(AREAS[d.focus].icon)}<span>Tu enfoque de hoy: <b>${AREAS[d.focus].name}</b></span></div>
@@ -868,9 +937,7 @@ function eveningFlow() {
         valid: () => d.mood > 0, cta: wasDone ? 'Guardar' : 'Terminar el día' },
     ],
     onDone: () => completeMission(() => {
-      if (d.retoFeel && d.retoFeel !== 'no' && !S.challengeDone(d)) {
-        const c = d.challenges[S.pickIndex(d)]; c.feel = d.retoFeel; c.done = true; S.challengeSignal(c.id, c.feel);
-      }
+      pend.forEach(i => { const c = d.challenges[i]; if (c.eval && c.eval !== 'no' && !c.done) { c.feel = c.eval; c.done = true; S.challengeSignal(c.id, c.feel); } });
       if (!d.eveningDone && d.checkin) S.checkin(d.focus, d.checkin); d.eveningDone = true;
     }, { wasDone, title: '¡Día cerrado!', icon: 'moon', color: 'indigo' }),
   });
@@ -1982,7 +2049,23 @@ document.addEventListener('click', e => {
       const ta = $('.custom-intent'); ta.hidden = false; ta.focus(); refreshCTA(); break;
     }
     case 'set-theme': state.theme = a.dataset.v; save(true); applyTheme(); sfx.tap(); renderPerfil(); break;
-    case 'reto-info': { const d = day(); const ch = byId(CHALLENGES, d.challenges[S.pickIndex(d)].id); const g = guideOf(ch.id); sfx.tap(); openModal(`<div class="eyebrow">Tu reto de hoy</div>${retoGuideHTML(ch)}${g.practice ? `<button class="btn full practice-btn" data-action="open-practice" data-id="${g.practice}">${icon('timer')} Hacerlo con la práctica guiada</button>` : ''}<p class="muted small" style="margin-top:12px">${S.challengeDone(d) ? '¡Cumplido! Lo registraste en el examen de la noche.' : 'No hace falta marcar nada ahora: esta noche, en el examen, te preguntaré cómo te ha ido.'}</p><div class="sheet-actions"><button class="btn3d" data-action="close-modal">Entendido</button></div>`); break; }
+    case 'reto-info': sfx.tap(); openReto(+a.dataset.i); break;
+    case 'reto-more': sfx.tap(); openMoreRetos(); break;
+    case 'reto-accept': { const d = day(); S.acceptChallenge(d, d.challenges[+a.dataset.i].id); $('#modal').hidden = true; sfx.success(); haptic(15); render(); toast('Reto aceptado. Lo repasas esta noche'); break; }
+    case 'reto-another': { const d = day(); const ch = S.anotherChallenge(d); if (!ch) { toast('Ya no quedan retos nuevos hoy'); break; } d.challenges.push({ id: ch.id, done: false, feel: '' }); save(true); sfx.tap(); openReto(d.challenges.length - 1); break; }
+    case 'mentor-open': sfx.tap(); openMentor(); break;
+    case 'routine-new': sfx.tap(); openRoutine(); break;
+    case 'routine-edit': sfx.tap(); openRoutine(a.dataset.id); break;
+    case 'routine-toggle': { const on = S.toggleRoutine(day(), a.dataset.id); if (on) { sfx.success(); haptic(15); toast(`+${XP.routine} XP`); } else sfx.tap(); render(); break; }
+    case 'rt-moment': routineDraft.name = $('#rt-name').value; routineDraft.moment = a.dataset.v; $('#modal-body').innerHTML = routineHTML(); break;
+    case 'rt-day': { routineDraft.name = $('#rt-name').value; const w = +a.dataset.v; const ds = routineDraft.days; routineDraft.days = ds.includes(w) ? ds.filter(x => x !== w) : [...ds, w]; $('#modal-body').innerHTML = routineHTML(); break; }
+    case 'rt-save': {
+      routineDraft.name = ($('#rt-name').value || '').trim();
+      if (!routineDraft.name) { toast('Ponle un nombre'); break; }
+      if (!routineDraft.days.length) { toast('Elige al menos un día'); break; }
+      S.saveRoutine(routineDraft); $('#modal').hidden = true; sfx.success(); render(); toast('Rutina guardada'); break;
+    }
+    case 'rt-delete': if (confirm('¿Borrar esta rutina? Lo que ya marcaste se queda en tu historial.')) { S.deleteRoutine(routineDraft.id); $('#modal').hidden = true; render(); toast('Rutina borrada'); } break;
     case 'pick-next': { const d = day(); d.pick = (S.pickIndex(d) + 1) % d.challenges.length; save(); sfx.tap(); drawFlow(0); break; }
     case 'swap-question': {
       const d = day(); const pool = QUESTIONS.filter(q => q.id !== d.questionId);
@@ -2156,6 +2239,7 @@ document.addEventListener('click', e => {
     }
     case 'mentor-rec': {
       const t = a.dataset.tipo, id = a.dataset.id;
+      if (t !== 'reto') $('#modal').hidden = true;
       if (t === 'reto') openRecChallenge(id);
       else if (t === 'pildora') cultureFlow(id);
       else if (t === 'herramienta') toolFlow(id);
@@ -2164,15 +2248,12 @@ document.addEventListener('click', e => {
       break;
     }
     case 'mentor-q': {
-      const m = AI.getMentor() || AI.localMentor();
+      $('#modal').hidden = true; const m = AI.getMentor() || AI.localMentor();
       newNote({ prompt: { id: `mentor-${todayKey()}`, text: m.pregunta, theme: { id: 'mentor' } } }); break;
     }
     case 'rec-add': {
-      const ch = byId(CHALLENGES, a.dataset.id); const d = day();
-      const slot = d.challenges.findIndex(c => byId(CHALLENGES, c.id)?.cat === ch.cat && !c.done);
-      if (slot < 0) { toast('Ya completaste el reto de este tipo hoy'); break; }
-      d.challenges[slot] = { id: ch.id, done: false, feel: '' }; save(true);
-      $('#modal').hidden = true; go('hoy'); sfx.success(); toast('Añadido a tu ruta de hoy'); break;
+      S.acceptChallenge(day(), a.dataset.id);
+      $('#modal').hidden = true; go('hoy'); sfx.success(); toast('Reto aceptado. Lo repasas esta noche'); break;
     }
     case 'ai-save': {
       const key = ($('#ai-key')?.value || '').trim();

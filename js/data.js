@@ -413,7 +413,7 @@ export const INTENTIONS = {
   templanza: ['Mantener la calma pase lo que pase', 'Usar el móvil con intención', 'Cuidar cómo como y cómo descanso'],
 };
 
-export const XP = { morning: 15, challenge: 20, reflection: 15, evening: 25, practice: 10, note: 5, deep: 10, culture: 15, read: 10, review: 3, memory: 10, perfect: 20 };
+export const XP = { morning: 15, challenge: 20, reflection: 15, evening: 25, practice: 10, note: 5, deep: 10, culture: 15, read: 10, review: 3, memory: 10, perfect: 20, routine: 5 };
 export const DAILY_GOAL = 50;
 
 export const LEVELS = ['Aprendiz', 'Discípulo', 'Prokopton', 'Practicante', 'Estudioso', 'Guardián', 'Filósofo', 'Mentor', 'Maestro', 'Sabio'];

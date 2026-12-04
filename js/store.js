@@ -336,6 +336,45 @@ export function pickIndex(d) {
   return fit >= 0 ? fit : 0;
 }
 export const challengeDone = d => (d.challenges || []).some(c => c.done);
+// Retos aceptados hoy: el del ritual de mañana y los que añadas tú
+export function acceptedIdx(d) {
+  const list = d.challenges || [];
+  const acc = (d.accepted || []).filter(i => list[i]);
+  if (!acc.length && d.morningDone && list.length) acc.push(pickIndex(d));
+  list.forEach((c, i) => { if (c.done && !acc.includes(i)) acc.push(i); });
+  return acc;
+}
+export function acceptChallenge(d, id) {
+  let i = d.challenges.findIndex(c => c.id === id);
+  if (i < 0) { d.challenges.push({ id, done: false, feel: '' }); i = d.challenges.length - 1; }
+  d.accepted = [...new Set([...acceptedIdx(d), i])];
+  save(true); return i;
+}
+// Propone un reto distinto a los de hoy (el área de tu enfoque primero)
+export function anotherChallenge(d) {
+  const used = new Set(d.challenges.map(c => c.id));
+  const pool = CHALLENGES.filter(c => !used.has(c.id));
+  if (!pool.length) return null;
+  const mine = pool.filter(c => tagsOf(c.id)[0] === d.focus);
+  const list = mine.length ? mine : pool;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+/* ── Rutinas propias: ejercicio, autocuidado… con su momento y sus días ── */
+export const MOMENTS = { morning: 'Mañana', day: 'Durante el día', night: 'Noche' };
+export const routinesFor = k => { const wd = fromKey(k).getDay(); return (state.routines || []).filter(r => (r.days || []).includes(wd)); };
+export function saveRoutine(r) {
+  state.routines = state.routines || [];
+  const i = state.routines.findIndex(x => x.id === r.id);
+  if (i >= 0) state.routines[i] = r; else state.routines.push({ ...r, id: Date.now().toString(36), created: Date.now() });
+  save(true);
+}
+export function deleteRoutine(id) { state.routines = (state.routines || []).filter(r => r.id !== id); save(true); }
+export function toggleRoutine(d, id) {
+  d.routinesDone = d.routinesDone || {};
+  if (d.routinesDone[id]) delete d.routinesDone[id]; else d.routinesDone[id] = Date.now();
+  save(true); return !!d.routinesDone[id];
+}
 export function missions(d) {
   // El reto ya no es un paso del camino: se acepta por la mañana y se repasa en el examen de la noche
   return [
@@ -352,7 +391,7 @@ export function extras(d) {
 }
 // Día perfecto: mañana, reto y noche (los extras suman XP, pero no son obligatorios)
 export const isPerfect = d => !!(d.morningDone && d.eveningDone && challengeDone(d));
-export const doneCount = d => [d.morningDone, d.eveningDone, d.cultureDone, d.reviewDone, d.reflectionDone].filter(Boolean).length + (d.challenges || []).filter(c => c.done).length;
+export const doneCount = d => [d.morningDone, d.eveningDone, d.cultureDone, d.reviewDone, d.reflectionDone].filter(Boolean).length + (d.challenges || []).filter(c => c.done).length + Object.keys(d.routinesDone || {}).length;
 export const isActive = d => doneCount(d) > 0 || (d.practices || []).length > 0;
 
 export function dayXP(d) {
@@ -360,7 +399,8 @@ export function dayXP(d) {
   if (d.morningDone) x += XP.morning;
   if (d.eveningDone) x += XP.evening;
   for (const e of extras(d)) if (e.done) x += e.xp;
-  x += (d.challenges || []).filter(c => c.done).length * XP.challenge; // los días antiguos podían tener varios retos
+  x += (d.challenges || []).filter(c => c.done).length * XP.challenge; // puedes aceptar varios retos al día
+  x += Object.keys(d.routinesDone || {}).length * XP.routine;
   x += (d.practices || []).length * XP.practice;
   if (isPerfect(d)) x += XP.perfect;
   return x;
