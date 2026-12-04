@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '26';
+const APP_VERSION = '27';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -180,7 +180,7 @@ function dayItems(d) {
   const rs = S.routinesFor(todayKey()); const acc = S.acceptedIdx(d);
   const byM = m => rs.filter(r => (r.moment || 'morning') === m).map(r => ({ kind: 'routine', id: r.id, title: r.name, sub: `Rutina · ${S.MOMENTS[r.moment || 'morning'].toLowerCase()}`, ic: 'refresh', color: 'teal', done: !!d.routinesDone?.[r.id], xp: XP.routine }));
   const retos = acc.map(i => { const c = d.challenges[i]; const ch = byId(CHALLENGES, c.id); if (!ch) return null; const g = guideOf(c.id);
-    return { kind: 'reto', i, title: ch.title, sub: `Reto · ${TYPES[g.type].label.toLowerCase()}`, ic: CAT_ICON[ch.cat], color: NODE_COLOR[ch.cat], done: c.done, xp: XP.challenge }; }).filter(Boolean);
+    return { kind: 'reto', i, title: ch.title, sub: `Reto · ${TYPES[g.type].label.toLowerCase()}`, ic: CAT_ICON[ch.cat], color: 'violet', done: c.done, xp: XP.challenge }; }).filter(Boolean);
   if (!d.morningDone) retos.push({ kind: 'locked', title: 'Tu reto de hoy', sub: 'Se desvela en el ritual', ic: 'lock', color: 'locked', done: false });
   return [
     { kind: 'morning', title: 'Ritual de mañana', sub: 'Pensamiento y enfoque', ic: 'sun', color: 'orange', done: !!d.morningDone, xp: XP.morning },
@@ -189,57 +189,37 @@ function dayItems(d) {
   ];
 }
 
-/* ── Mapa del día: niveles del amanecer a la cima ── */
-const MAP_W = 390, MAP_GAP = 140, MAP_TOP = 320, MAP_BOT = 150;
+/* ── Mapa del día: de la mañana (arriba) a la noche (abajo) ── */
+const MAP_W = 390, MAP_GAP = 132, MAP_TOP = 90, MAP_BOT = 120;
 function dayMapHTML() {
-  const d = day(); const items = dayItems(d); const n = items.length; const perfect = S.isPerfect(d);
-  const H = MAP_TOP + (n - 1) * MAP_GAP + MAP_BOT;
-  const pos = items.map((_, i) => ({ x: Math.round(MAP_W / 2 + (i % 2 ? 1 : -1) * (70 + (i % 3) * 12)), y: H - MAP_BOT - i * MAP_GAP }));
-  const peak = { x: MAP_W / 2, y: 112 };
-  const pts = [...pos, peak];
-  const next = items.findIndex(it => !it.done && it.kind !== 'locked');
-  const doneCount = items.filter(it => it.done).length;
-  const seg = (p, q) => `M${p.x} ${p.y} C${p.x} ${p.y - MAP_GAP * .55} ${q.x} ${q.y + MAP_GAP * .55} ${q.x} ${q.y}`;
-  const roads = pts.slice(1).map((q, i) => { const lit = items[i].done && (i + 1 < n ? items[i + 1].done : perfect);
-    return `<path d="${seg(pts[i], q)}" class="road"/><path d="${seg(pts[i], q)}" class="road-line ${lit ? 'lit' : ''}"/>`; }).join('');
-  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  const stars = Array.from({ length: 26 }, () => `<circle cx="${Math.round(rnd() * MAP_W)}" cy="${Math.round(rnd() * Math.min(H * .35, 520))}" r="${(rnd() * 1.6 + .6).toFixed(1)}" class="star"/>`).join('');
-  const clouds = [0.45, 0.62, 0.78].map((f, i) => { const cx = i % 2 ? 300 : 80, cy = Math.round(H * f); return `<g class="cloud" transform="translate(${cx} ${cy})"><ellipse rx="44" ry="15"/><ellipse cx="-22" cy="-8" rx="22" ry="15"/><ellipse cx="16" cy="-12" rx="26" ry="18"/></g>`; }).join('');
-  const label = (it, p, i) => `
-    <button class="map-node c-${it.color} ${it.done ? 'done' : ''} ${i === next ? 'next' : ''} ${it.kind === 'locked' ? 'locked' : ''}" style="left:${(p.x / MAP_W * 100).toFixed(2)}%;top:${(p.y / H * 100).toFixed(2)}%" data-action="map-node" data-n="${i}" ${it.kind === 'routine' ? `data-lp="${it.id}"` : ''} aria-label="${esc(it.title)}">
+  const d = day(); const perfect = S.isPerfect(d);
+  const items = [...dayItems(d), { kind: 'peak', title: 'Día perfecto', sub: 'Ritual, un reto y examen', ic: 'trophy', color: 'gold', done: perfect, xp: XP.perfect }];
+  const n = items.length; const H = MAP_TOP + (n - 1) * MAP_GAP + MAP_BOT;
+  const pos = items.map((_, i) => ({ x: Math.round(MAP_W / 2 + (i % 2 ? 1 : -1) * (68 + (i % 3) * 10)), y: MAP_TOP + i * MAP_GAP }));
+  const next = items.findIndex(it => !it.done && it.kind !== 'locked' && it.kind !== 'peak');
+  const steps = items.length - 1; const doneCount = items.slice(0, -1).filter(it => it.done).length;
+  const seg = (p, q) => `M${p.x} ${p.y} C${p.x} ${p.y + MAP_GAP * .55} ${q.x} ${q.y - MAP_GAP * .55} ${q.x} ${q.y}`;
+  const roads = pos.slice(1).map((q, i) => { const lit = items[i].done && items[i + 1].done;
+    return `<path d="${seg(pos[i], q)}" class="road"/><path d="${seg(pos[i], q)}" class="road-line ${lit ? 'lit' : ''}"/>`; }).join('');
+  const node = (it, p, i) => `
+    <button class="map-node c-${it.color} ${it.done ? 'done' : ''} ${i === next ? 'next' : ''} ${it.kind === 'locked' ? 'locked' : ''}" style="left:${(p.x / MAP_W * 100).toFixed(2)}%;top:${(p.y / H * 100).toFixed(2)}%" data-action="map-node" data-n="${it.kind === 'peak' ? 'peak' : i}" ${it.kind === 'routine' ? `data-lp="${it.id}"` : ''} aria-label="${esc(it.title)}">
       ${i === next ? '<span class="mn-flag">Ahora</span>' : ''}
-      <span class="mn-ic">${icon(it.done ? 'check' : it.ic)}</span>
-      <span class="mn-num">${i + 1}</span>
+      <span class="mn-ic">${icon(it.done && it.kind !== 'peak' ? 'check' : it.ic)}</span>
+      ${it.kind === 'peak' ? '' : `<span class="mn-num">${i + 1}</span>`}
     </button>
-    <span class="map-label ${it.done ? 'done' : ''} ${p.x < MAP_W / 2 ? 'r' : 'l'}" style="${p.x < MAP_W / 2 ? `left:calc(${(p.x / MAP_W * 100).toFixed(2)}% + 50px)` : `right:calc(${(100 - p.x / MAP_W * 100).toFixed(2)}% + 50px)`};top:${(p.y / H * 100).toFixed(2)}%"><b>${esc(it.title)}</b><small>${it.done ? '¡Hecho!' : `${esc(it.sub)} · +${it.xp}`}</small></span>`;
+    <span class="map-label ${it.done ? 'done' : ''} ${p.x < MAP_W / 2 ? 'r' : 'l'}" style="${p.x < MAP_W / 2 ? `left:calc(${(p.x / MAP_W * 100).toFixed(2)}% + 50px)` : `right:calc(${(100 - p.x / MAP_W * 100).toFixed(2)}% + 50px)`};top:${(p.y / H * 100).toFixed(2)}%">
+      <small class="ml-kind">${{ morning: 'Mañana', evening: 'Noche', reto: 'Reto', routine: 'Rutina', locked: 'Reto', peak: 'Meta' }[it.kind]}</small>
+      <b>${esc(it.title)}</b><small>${it.done ? '¡Hecho!' : `+${it.xp} XP`}</small>
+    </span>`;
   return `
     <header class="dm-head">
       <button class="icon-btn" data-action="map-close" aria-label="Cerrar">${icon('close')}</button>
       <div><b>Tu día</b><small>${fmtLong(todayKey())}</small></div>
-      <span class="dm-count">${doneCount}/${n}</span>
+      <span class="dm-count">${doneCount}/${steps}</span>
     </header>
     <div class="dm-map" style="aspect-ratio:${MAP_W}/${H}">
-      <svg viewBox="0 0 ${MAP_W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="sky" x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0" stop-color="#ffe2b8"/><stop offset=".3" stop-color="#cfe9ff"/><stop offset=".65" stop-color="#a9b8f5"/><stop offset="1" stop-color="#2d2a6e"/>
-        </linearGradient></defs>
-        <rect width="${MAP_W}" height="${H}" fill="url(#sky)"/>
-        ${stars}
-        <circle cx="318" cy="70" r="20" class="moon"/><circle cx="328" cy="62" r="17" fill="#3a3680"/>
-        <circle cx="64" cy="${H - 70}" r="34" class="sun"/>
-        ${clouds}
-        <path d="M0 ${H - 60} Q 90 ${H - 120} 190 ${H - 70} T 390 ${H - 90} V ${H} H 0 Z" class="hill1"/>
-        <path d="M0 ${H - 25} Q 120 ${H - 70} 240 ${H - 30} T 390 ${H - 40} V ${H} H 0 Z" class="hill2"/>
-        ${roads}
-        <g class="temple ${perfect ? 'lit' : ''}" transform="translate(${peak.x} ${peak.y})">
-          <path d="M-58 -26 L0 -58 L58 -26 Z"/><rect x="-60" y="-26" width="120" height="8"/>
-          ${[-44, -22, 0, 22, 44].map(x => `<rect x="${x - 5}" y="-16" width="10" height="38"/>`).join('')}
-          <rect x="-66" y="22" width="132" height="8"/><rect x="-74" y="30" width="148" height="8"/>
-        </g>
-      </svg>
-      ${items.map((it, i) => label(it, pos[i], i)).join('')}
-      <button class="map-peak ${perfect ? 'on' : ''}" style="left:50%;top:${((peak.y + 62) / H * 100).toFixed(2)}%" data-action="map-node" data-n="peak"><b>${perfect ? '¡Día perfecto!' : 'La cima: día perfecto'}</b><small>+${XP.perfect} XP</small></button>
-      <span class="map-start" style="top:${((H - 40) / H * 100).toFixed(2)}%">Amanecer</span>
+      <svg viewBox="0 0 ${MAP_W} ${H}" preserveAspectRatio="none" aria-hidden="true">${roads}</svg>
+      ${items.map((it, i) => node(it, pos[i], i)).join('')}
     </div>
     <footer class="dm-foot">
       <button class="btn" data-action="routine-new">${icon('plus')} Rutina</button>
