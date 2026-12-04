@@ -339,10 +339,15 @@ export const challengeDone = d => (d.challenges || []).some(c => c.done);
 // Retos aceptados hoy: el del ritual de mañana y los que añadas tú
 export function acceptedIdx(d) {
   const list = d.challenges || [];
-  const acc = (d.accepted || []).filter(i => list[i]);
-  if (!acc.length && d.morningDone && list.length) acc.push(pickIndex(d));
+  // Si ya hay lista de aceptados (aunque esté vacía porque los quitaste), se respeta
+  const acc = Array.isArray(d.accepted) ? d.accepted.filter(i => list[i]) : [];
+  if (!Array.isArray(d.accepted) && d.morningDone && list.length) acc.push(pickIndex(d));
   list.forEach((c, i) => { if (c.done && !acc.includes(i)) acc.push(i); });
   return acc;
+}
+export function dropChallenge(d, i) {
+  if (d.challenges[i]?.done) return;
+  d.accepted = acceptedIdx(d).filter(x => x !== i); save(true);
 }
 export function acceptChallenge(d, id) {
   let i = d.challenges.findIndex(c => c.id === id);

@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -78,7 +78,14 @@ function renderHoy() {
   const phase = d.eveningDone ? 'done' : (h >= 19 || h < 4) && (d.morningDone || h >= 21 || h < 4) ? 'night' : d.morningDone ? 'day' : 'morning';
   const step = (on, ic, label) => `<span class="hs-step ${on ? 'on' : ''}">${icon(on ? 'check' : ic)}<small>${label}</small></span>`;
   const its = dayItems(d);
-  const stepper = `<div class="hero-open"><span class="ho-dots" aria-hidden="true">${its.map(it => `<i class="${it.done ? 'on' : ''}"></i>`).join('')}</span><span class="ho-btn">${icon('map')} Ver el mapa de mi día ${icon('chev')}</span></div>`;
+  // Mini camino: cada paso del día con su color; el que toca ahora, más grande
+  const nx = its.findIndex(it => !it.done && it.kind !== 'locked');
+  const mp = [...its, { kind: 'peak', ic: 'trophy', color: 'gold', done: perfect }];
+  const stepper = `
+    <div class="hero-open">
+      <div class="mini-path" aria-hidden="true">${mp.map((it, i) => `${i ? `<i class="mp-line ${mp[i - 1].done && it.done ? 'on' : ''}"></i>` : ''}<span class="mp-dot c-${it.color} ${it.done ? 'done' : ''} ${i === nx ? 'next' : ''} ${it.kind === 'peak' ? 'peak' : ''}">${icon(it.done && it.kind !== 'peak' ? 'check' : it.ic)}</span>`).join('')}</div>
+      <span class="ho-btn">${icon('map')} Ver el mapa de mi día ${icon('chev')}</span>
+    </div>`;
   const hero = {
     morning: `
       <div class="hero-day t-morning" data-action="day-path" role="button" tabindex="0" aria-label="Ver tu día">
@@ -92,7 +99,7 @@ function renderHoy() {
       <div class="hero-day t-day c-${A.color}" data-action="day-path" role="button" tabindex="0" aria-label="Ver tu día">
         <div class="hd-top"><small>Día ${dayNum} · ${A.name}</small><span class="hd-ic">${icon(A.icon)}</span></div>
         <h2>${filled(d.intention) ? `«${esc(d.intention)}»` : 'Vive tu día con intención'}</h2>
-        <p>${acc.length > retosDone ? `Tienes ${acc.length - retosDone === 1 ? 'un reto' : `${acc.length - retosDone} retos`} por vivir. Esta noche los repasarás en tu examen.` : 'Retos al día. Esta noche, tu examen.'}</p>
+        <p>${acc.length > retosDone ? `Tienes ${acc.length - retosDone === 1 ? 'un reto' : `${acc.length - retosDone} retos`} por vivir. Esta noche los repasarás en tu examen.` : acc.length ? 'Retos al día. Esta noche, tu examen.' : 'Hoy sin retos: elige uno abajo si te apetece. Esta noche, tu examen.'}</p>
         ${stepper}
         <button class="hd-link" data-action="mission" data-id="evening">¿Ya acabas el día? Haz ahora tu examen</button>
       </div>`,
@@ -335,7 +342,7 @@ function openReto(i) {
     ${g.practice ? `<button class="btn full practice-btn" data-action="open-practice" data-id="${g.practice}">${icon('timer')} Hacerlo con la práctica guiada</button>` : ''}
     ${accepted
       ? `<p class="muted small" style="margin-top:12px">${c.done ? '¡Cumplido! Lo registraste en el examen de la noche.' : 'No hace falta marcar nada ahora: esta noche, en el examen, te preguntaré cómo te ha ido.'}</p>
-         <div class="sheet-actions"><button class="btn3d" data-action="close-modal">Entendido</button></div>`
+         <div class="sheet-actions"><button class="btn3d" data-action="close-modal">Entendido</button>${c.done ? '' : `<button class="btn danger" data-action="reto-drop" data-i="${i}">${icon('close')} Quitar este reto</button>`}</div>`
       : `<div class="sheet-actions"><button class="btn3d" data-action="reto-accept" data-i="${i}">${icon('check')} Acepto este reto · +${XP.challenge} XP</button><button class="btn" data-action="reto-more">Ver otros</button></div>`}`);
 }
 function openMoreRetos() {
@@ -2183,6 +2190,7 @@ document.addEventListener('click', e => {
     case 'set-theme': state.theme = a.dataset.v; save(true); applyTheme(); sfx.tap(); renderPerfil(); break;
     case 'reto-info': sfx.tap(); openReto(+a.dataset.i); break;
     case 'reto-more': sfx.tap(); openMoreRetos(); break;
+    case 'reto-drop': S.dropChallenge(day(), +a.dataset.i); $('#modal').hidden = true; sfx.tap(); render(); toast('Reto quitado. Puedes aceptar otro cuando quieras'); break;
     case 'reto-accept': { const d = day(); S.acceptChallenge(d, d.challenges[+a.dataset.i].id); $('#modal').hidden = true; sfx.success(); haptic(15); render(); toast('Reto aceptado. Lo repasas esta noche'); break; }
     case 'reto-another': { const d = day(); const ch = S.anotherChallenge(d); if (!ch) { toast('Ya no quedan retos nuevos hoy'); break; } d.challenges.push({ id: ch.id, done: false, feel: '' }); save(true); sfx.tap(); openReto(d.challenges.length - 1); break; }
     case 'mentor-open': sfx.tap(); openMentor(); break;
