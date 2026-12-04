@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -114,6 +114,8 @@ function renderHoy() {
       <span class="unit-ic">${icon(AREAS[d.focus].icon)}</span>
     </div>
 
+    ${retoCardHTML(d)}
+
     <div class="path">
       ${ms.map((m, i) => nodeHTML(m, i === next, offsets[i % offsets.length])).join('')}
       <div class="node-wrap" style="--x:${offsets[ms.length % offsets.length]}px">
@@ -130,18 +132,15 @@ function renderHoy() {
 }
 
 function nodeHTML(m, isNext, x) {
-  const color = m.kind === 'challenge' ? NODE_COLOR[m.cat] : NODE_COLOR[m.kind];
-  const ic = m.kind === 'challenge' ? CAT_ICON[m.cat] : NODE_ICON[m.kind];
-  const area = m.kind === 'challenge' ? S.tagsOf(day().challenges[m.index].id)[0] : '';
-  const g = m.kind === 'challenge' ? guideOf(day().challenges[m.index].id) : null;
-  const sub = m.kind === 'challenge' ? `${TYPES[g.type].label}${area ? ` · ${SHORT[area]}` : ''}` : m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : m.kind === 'culture' ? `${CULT_CATS[cultById(day().cultureId)?.cat]?.name || 'Cultura'} · ${readingMinutes(cultById(day().cultureId) || CULTURE[0])} min` : m.kind === 'review' ? `${day().reviewIds.length} ${day().reviewIds.length === 1 ? 'ficha' : 'fichas'} · 1 min` : 'Repasa tu día';
+  const color = NODE_COLOR[m.kind], ic = NODE_ICON[m.kind];
+  const sub = m.kind === 'morning' ? 'Prepara tu mente' : m.kind === 'reflection' ? 'Detente y piensa' : m.kind === 'culture' ? `${CULT_CATS[cultById(day().cultureId)?.cat]?.name || 'Cultura'} · ${readingMinutes(cultById(day().cultureId) || CULTURE[0])} min` : m.kind === 'review' ? `${day().reviewIds.length} ${day().reviewIds.length === 1 ? 'ficha' : 'fichas'} · 1 min` : 'Repasa tu día';
   return `
     <div class="node-wrap" style="--x:${x}px">
       ${isNext ? '<div class="bubble">Empezar</div>' : ''}
       <button class="node c-${color} ${m.done ? 'done' : ''} ${isNext ? 'next' : ''}" data-action="mission" data-id="${m.id}" aria-label="${esc(m.title)}">
         ${icon(m.done ? 'check' : ic)}
       </button>
-      <span class="node-label"><b>${esc(m.kind === 'challenge' ? m.title : m.title)}</b><small>${sub} · +${m.xp} XP</small></span>
+      <span class="node-label"><b>${esc(m.title)}</b><small>${sub} · +${m.xp} XP</small></span>
     </div>`;
 }
 
@@ -713,7 +712,6 @@ function openMission(id) {
   else if (id === 'evening') eveningFlow();
   else if (id === 'culture') cultureFlow(day().cultureId);
   else if (id === 'review') reviewFlow(day().reviewIds, true);
-  else challengeFlow(+id.slice(2));
 }
 
 function morningFlow() {
@@ -743,7 +741,7 @@ function morningFlow() {
           </div>`,
         valid: () => d.knowAnswer >= 0 }] : []),
       { html: () => focusStep(d) },
-      { html: () => retoStep(d), cta: wasDone ? 'Guardar' : 'Me comprometo' },
+      { html: () => retoStep(d), cta: wasDone ? 'Guardar' : 'Acepto el reto' },
     ],
     onDone: () => completeMission(() => {
       d.pick = S.pickIndex(d);
@@ -778,70 +776,41 @@ function focusStep(d) {
 
 // El reto del día se elige por la mañana y se vive durante el día; por la noche se repasa
 function retoStep(d) {
-  const ch = byId(CHALLENGES, d.challenges[S.pickIndex(d)].id); const g = guideOf(ch.id); const T = TYPES[g.type];
+  const ch = byId(CHALLENGES, d.challenges[S.pickIndex(d)].id);
   return `
     <div class="eyebrow">Tu reto de hoy</div>
+    ${retoGuideHTML(ch, true)}
+    <p class="step-sub" style="margin-top:14px">${icon('moon')} Acéptalo y llévalo contigo todo el día. Esta noche, en el examen, repasaremos cómo te ha ido.</p>
+    ${S.challengeDone(d) ? '' : `<button class="link" data-action="pick-next">${icon('refresh')} Prefiero otro reto</button>`}`;
+}
+// Explicación del reto: cuándo, cómo, ejemplo y plan B
+function retoGuideHTML(ch, compact = false) {
+  const g = guideOf(ch.id); const T = TYPES[g.type]; const area = S.tagsOf(ch.id)[0];
+  return `
     <h2 class="step-title">${esc(ch.title)}</h2>
     <div class="when-card t-${g.type}"><span class="when-ic">${icon(T.icon)}</span><div><b>${T.label}</b><p>${esc(g.when || T.hint)}</p></div></div>
-    <p class="step-sub">Vívelo durante el día. Esta noche te preguntaré cómo te ha ido. Si quieres los pasos, tócalo en tu plan de hoy.</p>
-    ${S.challengeDone(d) ? '' : `<button class="link" data-action="pick-next">${icon('refresh')} Prefiero otro reto</button>`}`;
+    <div class="how">
+      <h4>Cómo hacerlo</h4>
+      ${g.steps.length ? `<ol class="steps">${g.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : `<p>${esc(ch.how)}</p>`}
+      ${g.example ? `<div class="example"><b>Ejemplo</b><p>${esc(g.example)}</p></div>` : ''}
+      ${!compact && S.domainText(area) ? `<p class="apply">${icon('target')} Pruébalo sobre todo con ${esc(S.domainText(area))}, que es donde más lo notas.</p>` : ''}
+      ${compact ? '' : `<p class="src">${esc(ch.src)}</p>`}
+    </div>
+    ${g.fallback && !compact ? `<div class="planb">${icon('refresh')}<div><b>¿Y si hoy no surge la ocasión?</b><p>${esc(g.fallback)}</p></div></div>` : ''}`;
+}
+function retoCardHTML(d) {
+  if (!d.morningDone || !d.challenges?.length) return '';
+  const ch = byId(CHALLENGES, d.challenges[S.pickIndex(d)].id); if (!ch) return '';
+  const done = S.challengeDone(d); const g = guideOf(ch.id);
+  return `
+    <button class="reto-card c-${NODE_COLOR[ch.cat]} ${done ? 'done' : ''}" data-action="reto-info">
+      <span class="rc-ic">${icon(done ? 'check' : CAT_ICON[ch.cat])}</span>
+      <span class="rc-txt"><small>${done ? 'Reto cumplido' : 'Reto aceptado · lo repasas esta noche'}</small><b>${esc(ch.title)}</b><em>${esc(g.when || TYPES[g.type].hint)}</em></span>
+      ${icon('chev', 'chev')}
+    </button>`;
 }
 const guideOf = id => GUIDES[id] || { type: 'action', steps: [], log: '¿Qué hiciste y qué notaste?' };
 const MODES = [['real', 'En una situación real'], ['recuerdo', 'Con un recuerdo (plan B)']];
-
-function challengeFlow(i) {
-  const d = day(); const wasDone = d.challenges[i].done;
-  const cur = () => byId(CHALLENGES, d.challenges[i].id);
-  const color = NODE_COLOR[cur().cat];
-  const needsLog = () => guideOf(cur().id).type !== 'action';
-  openFlow({
-    target: d, color,
-    steps: [
-      { html: () => { const ch = cur(); const g = guideOf(ch.id); const T = TYPES[g.type]; const area = S.tagsOf(ch.id)[0]; return `
-          <div class="challenge-hero">
-            <div class="hero-ic c-${NODE_COLOR[ch.cat]}">${icon(CAT_ICON[ch.cat])}</div>
-            <div class="tags"><span class="tag">${CATEGORIES[ch.cat]}</span>${area ? `<span class="tag">${SHORT[area]}</span>` : ''}<span class="tag t-xp">+${XP.challenge} XP</span></div>
-            <h2 class="step-title">${esc(ch.title)}</h2>
-          </div>
-          <div class="when-card t-${g.type}">
-            <span class="when-ic">${icon(T.icon)}</span>
-            <div><b>${T.label}</b><p>${esc(g.when || T.hint)}</p></div>
-          </div>
-          <div class="how">
-            <h4>Cómo hacerlo</h4>
-            ${g.steps.length ? `<ol class="steps">${g.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : `<p>${esc(ch.how)}</p>`}
-            ${g.example ? `<div class="example"><b>Ejemplo</b><p>${esc(g.example)}</p></div>` : ''}
-            ${S.domainText(area) ? `<p class="apply">${icon('target')} Pruébalo sobre todo con ${esc(S.domainText(area))}, que es donde más lo notas.</p>` : ''}
-            <p class="src">${esc(ch.src)}</p>
-          </div>
-          ${g.fallback ? `<div class="planb">${icon('refresh')}<div><b>¿Y si hoy no surge la ocasión?</b><p>${esc(g.fallback)}</p></div></div>` : ''}
-          ${g.practice ? `<button class="btn full practice-btn" data-action="open-practice" data-id="${g.practice}">${icon('timer')} Hacerlo con la práctica guiada</button>` : ''}
-          <div class="done-how">${icon('check')}<span><b>Para darlo por hecho</b> escribirás un breve registro: ${esc(g.log.charAt(0).toLowerCase() + g.log.slice(1))}</span></div>
-          ${wasDone ? '' : `<button class="link" data-action="swap-challenge" data-i="${i}">${icon('refresh')} Cambiar por otro reto</button>`}`; },
-        cta: wasDone ? 'Ver mi registro' : '¡Ya lo he hecho!',
-        secondary: wasDone ? null : { label: 'Más tarde' } },
-      { html: () => { const c = d.challenges[i]; const g = guideOf(c.id); return `
-          <div class="eyebrow">Tu registro</div>
-          <h2 class="step-title">${esc(g.log)}</h2>
-          ${g.type === 'trigger' ? `<div class="seg2">${MODES.map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.mode" data-val="${k}">${l}</button>`).join('')}</div>` : ''}
-          <textarea class="tall" data-fbind="challenges.${i}.note" autofocus placeholder="${needsLog() ? 'Escríbelo con tus palabras. Basta con una o dos frases.' : 'Opcional: qué hiciste, qué notaste…'}">${esc(c.note || '')}</textarea>
-          <p class="muted small">${needsLog() ? 'Escribirlo hace que el reto no se quede solo en la cabeza.' : 'Opcional, pero te ayudará a recordar.'}</p>`; },
-        valid: () => !needsLog() || (d.challenges[i].note || '').trim().length >= 8 },
-      { html: () => { const c = d.challenges[i]; return `
-          <h2 class="step-title">¿Cómo te ha ido?</h2>
-          <div class="options grid3">
-            ${FEELS.map(f => `<button class="option center ${c.feel === f.id ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.feel" data-val="${f.id}"><span class="emoji">${f.e}</span><b>${f.l}</b></button>`).join('')}
-          </div>`; },
-        valid: () => !!d.challenges[i].feel, cta: wasDone ? 'Guardar' : 'Completar' },
-    ],
-    onDone: () => completeMission(() => {
-      const c = d.challenges[i];
-      if (!c.done) S.challengeSignal(c.id, c.feel);
-      c.done = true;
-    },
-      { wasDone, title: '¡Reto cumplido!', icon: CAT_ICON[cur().cat], color }),
-  });
-}
 
 function reflectionFlow() {
   const d = day(); const wasDone = d.reflectionDone;
@@ -879,7 +848,14 @@ function eveningFlow() {
       ...(askReto ? [{ html: () => `<div class="eyebrow">Tu reto de hoy</div><h2 class="step-title">${esc(retoTitle)}</h2><p class="step-sub">¿Lo has hecho?</p>
           <div class="options grid2">${RETO_FEELS.map(f => `<button class="option center ${d.retoFeel === f.id ? 'on' : ''}" data-action="opt" data-key="retoFeel" data-val="${f.id}"><span class="emoji">${f.e}</span><b>${f.l}</b></button>`).join('')}</div>
           <p class="muted small">Sin culpa: lo importante es mirarlo con honestidad.</p>`,
-        valid: () => !!d.retoFeel }] : []),
+        valid: () => !!d.retoFeel },
+        { html: () => { const i = S.pickIndex(d); const c = d.challenges[i]; const g = guideOf(c.id); const no = d.retoFeel === 'no'; return `
+          <div class="eyebrow">Tu reto · ${esc(retoTitle)}</div>
+          <h2 class="step-title">${no ? '¿Qué te lo impidió?' : esc(g.log)}</h2>
+          ${!no && g.type === 'trigger' ? `<div class="seg2">${MODES.map(([k, l]) => `<button class="${c.mode === k ? 'on' : ''}" data-action="opt" data-key="challenges.${i}.mode" data-val="${k}">${l}</button>`).join('')}</div>` : ''}
+          <textarea class="tall" data-fbind="challenges.${i}.note" autofocus placeholder="${no ? 'Opcional: no surgió la ocasión, se me olvidó, me dio miedo…' : 'Basta con una o dos frases.'}">${esc(c.note || '')}</textarea>
+          <p class="muted small">${no ? 'Saberlo te ayuda a prepararlo mejor la próxima vez.' : 'Escribirlo hace que el reto no se quede solo en la cabeza.'}</p>`; },
+        valid: () => d.retoFeel === 'no' || guideOf(d.challenges[S.pickIndex(d)].id).type === 'action' || (d.challenges[S.pickIndex(d)].note || '').trim().length >= 8 }] : []),
       ta('review.bien', '¿Qué has hecho bien hoy?', 'Empieza por reconocer tus aciertos, por pequeños que sean.', 'Hoy he…'),
       ta('review.mal', '¿Qué podrías haber hecho mejor?', 'Sin castigarte, como un juez justo y benévolo. ¿Qué harás distinto mañana?', 'Podría haber… Mañana voy a…'),
       { html: () => `<div class="focus-mini c-${AREAS[d.focus].color}">${icon(AREAS[d.focus].icon)}<span>Tu enfoque de hoy: <b>${AREAS[d.focus].name}</b></span></div>
@@ -1615,9 +1591,19 @@ function startTimer(id) {
 function stopTimer() { if (timer) { clearInterval(timer.iv); timer = null; } stopSpeaking(); }
 
 /* ═════════════ PERFIL ═════════════ */
+// Tema: claro por defecto; «Como el iPhone» sigue el modo oscuro del sistema
+function applyTheme() {
+  const t = state.theme || 'light';
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => {
+    const dark = t === 'dark' || (t === 'auto' && m.media.includes('dark'));
+    m.content = dark ? '#11121a' : '#f6f6fb';
+  });
+}
+applyTheme();
 function renderPerfil() {
   const lv = S.levelInfo(), st = S.streaks(), s = S.stats(), xp = S.totalXP();
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const today = S.appNow(); today.setHours(0, 0, 0, 0);
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today); d.setDate(today.getDate() - 6 + i);
     const r = state.days[keyOf(d)];
@@ -1708,6 +1694,8 @@ function renderPerfil() {
       <label class="field-label" for="name-input">Tu nombre</label>
       <input type="text" id="name-input" value="${esc(state.name)}" placeholder="¿Cómo quieres que te llame?">
       <label class="switch-row"><span>Sonidos</span><input type="checkbox" id="sound-toggle" ${state.sound ? 'checked' : ''}><i></i></label>
+      <label class="field-label">Tema</label>
+      <div class="seg3">${[['light', 'Claro'], ['dark', 'Oscuro'], ['auto', 'Como el iPhone']].map(([k, l]) => `<button class="${(state.theme || 'light') === k ? 'on' : ''}" data-action="set-theme" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="row wrap" style="margin-top:14px">
         <button class="btn" data-action="export">Exportar copia</button>
         <button class="btn" data-action="import">Importar copia</button>
@@ -1993,14 +1981,9 @@ document.addEventListener('click', e => {
       $$('[data-action="intent"],[data-action="intent-custom"]').forEach(b => b.classList.toggle('on', b === a));
       const ta = $('.custom-intent'); ta.hidden = false; ta.focus(); refreshCTA(); break;
     }
+    case 'set-theme': state.theme = a.dataset.v; save(true); applyTheme(); sfx.tap(); renderPerfil(); break;
+    case 'reto-info': { const d = day(); const ch = byId(CHALLENGES, d.challenges[S.pickIndex(d)].id); const g = guideOf(ch.id); sfx.tap(); openModal(`<div class="eyebrow">Tu reto de hoy</div>${retoGuideHTML(ch)}${g.practice ? `<button class="btn full practice-btn" data-action="open-practice" data-id="${g.practice}">${icon('timer')} Hacerlo con la práctica guiada</button>` : ''}<p class="muted small" style="margin-top:12px">${S.challengeDone(d) ? '¡Cumplido! Lo registraste en el examen de la noche.' : 'No hace falta marcar nada ahora: esta noche, en el examen, te preguntaré cómo te ha ido.'}</p><div class="sheet-actions"><button class="btn3d" data-action="close-modal">Entendido</button></div>`); break; }
     case 'pick-next': { const d = day(); d.pick = (S.pickIndex(d) + 1) % d.challenges.length; save(); sfx.tap(); drawFlow(0); break; }
-    case 'swap-challenge': {
-      const d = day(); const i = +a.dataset.i; const cur = byId(CHALLENGES, d.challenges[i].id);
-      const used = new Set(d.challenges.map(c => c.id));
-      const pool = CHALLENGES.filter(c => c.cat === cur.cat && !used.has(c.id));
-      d.challenges[i] = { id: pool[Math.floor(Math.random() * pool.length)].id, done: false, feel: '' };
-      save(true); sfx.tap(); drawFlow(0); break;
-    }
     case 'swap-question': {
       const d = day(); const pool = QUESTIONS.filter(q => q.id !== d.questionId);
       d.questionId = pool[Math.floor(Math.random() * pool.length)].id; save(true); sfx.tap(); drawFlow(0); break;

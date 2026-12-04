@@ -1197,3 +1197,18 @@ details.fold:not([open]) > summary .sec { margin-bottom: 6px; }
 .intro-feat small { color: var(--muted); font-weight: 600; }
 .intro .google-btn { margin-top: 0; }
 .intro p.small { margin-top: 10px; }
+
+/* Reto aceptado: se lleva todo el día y se repasa por la noche */
+.reto-card { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 16px; margin: 0 0 18px; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--c); box-shadow: 0 4px 0 var(--cd); }
+.reto-card:active { transform: translateY(4px); box-shadow: none; }
+.rc-ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #fff; flex: none; }
+.rc-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc-txt small { color: var(--c); font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.rc-txt b { font-weight: 900; font-size: 16px; line-height: 1.25; }
+.rc-txt em { font-style: normal; color: var(--muted); font-weight: 700; font-size: 13px; line-height: 1.3; }
+.reto-card .chev { margin-left: auto; color: var(--muted); flex: none; }
+.reto-card.done { border-color: var(--line); box-shadow: 0 4px 0 var(--line); }
+.reto-card.done .rc-ic { background: var(--green); }
+.reto-card.done .rc-txt small { color: var(--green); }
+/* La burbuja «Empezar» necesita aire para no pisar el nodo anterior */
+.node-wrap:has(.bubble):not(:first-child) { margin-top: 34px; }

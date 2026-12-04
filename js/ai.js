@@ -4,7 +4,7 @@
 //   áreas abandonadas, gustos de lectura).
 // · Con clave de API de Anthropic: Claude revisa tus resúmenes y te da consejos personalizados.
 //   La clave se guarda solo en este dispositivo y las llamadas van directamente del iPhone a Anthropic.
-import { state, save, todayKey, keyOf, fromKey, byId, filled, rankedAreas, score, tagsOf } from './store.js';
+import { state, save, todayKey, keyOf, dayKeyOf, appNow, fromKey, byId, filled, rankedAreas, score, tagsOf } from './store.js';
 import { CHALLENGES, PRACTICES, QUESTIONS } from './data.js';
 import { CULTURE, CULT_CATS } from './culture.js';
 import { TOOLS } from './tools.js';
@@ -168,7 +168,7 @@ En "oral": "estructura" (¿tiene inicio, desarrollo y cierre? ¿engancha al prin
 
 /* ═════════════ 2. Señales locales: avances, gustos y lo abandonado ═════════════ */
 function lastDays(n) {
-  const out = []; const base = new Date();
+  const out = []; const base = appNow();
   for (let i = 0; i < n; i++) { const d = new Date(base); d.setDate(base.getDate() - i); const k = keyOf(d); if (state.days[k]) out.push([k, state.days[k]]); }
   return out;
 }
@@ -247,7 +247,7 @@ export function titleOf(tipo, id) {
 }
 // ¿Hizo lo que el mentor le recomendó?
 export function recOutcome(rec, ts) {
-  const since = keyOf(new Date(ts));
+  const since = dayKeyOf(ts);
   const days = Object.entries(state.days).filter(([k]) => k >= since).map(([, d]) => d);
   if (rec.tipo === 'reto') return days.some(d => d.challenges.some(c => c.id === rec.id && c.done));
   if (rec.tipo === 'pildora') return (state.read?.[rec.id] || 0) >= ts;

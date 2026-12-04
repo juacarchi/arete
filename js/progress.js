@@ -4,7 +4,7 @@
 //   · Virtudes del carácter (éticas): se entrenan con hábitos → las 8 áreas.
 //   · Virtudes de la mente (dianoéticas): se cultivan aprendiendo → cultura, memoria y expresión.
 // El test mide cómo te sientes; los puntos muestran lo que entrenas. Las dos cosas juntas cuentan tu evolución.
-import { state, keyOf, fromKey, byId, filled, tagsOf } from './store.js';
+import { state, keyOf, dayKeyOf, appNow, fromKey, byId, filled, tagsOf } from './store.js';
 import { AREA_IDS, AREAS } from './eudaimonia.js';
 import { CULTURE, CULT_CATS } from './culture.js';
 
@@ -14,7 +14,7 @@ const JOURNAL_AREA = { raices: 'autocompasion', emociones: 'serenidad', amor: 'c
 export const MIND = { cultura: 'Cultura', memoria: 'Memoria', oral: 'Expresión oral', escritura: 'Escritura' };
 
 const add = (o, k, n) => { if (k) o[k] = (o[k] || 0) + n; };
-const dayOf = ts => keyOf(new Date(ts));
+const dayOf = ts => dayKeyOf(ts);
 
 // Puntos de un día concreto: { areas: {...}, mind: {...}, why: [...] }
 export function dayPoints(k) {
@@ -48,8 +48,8 @@ function sumRange(fromK, toK) {
   });
   return { areas, mind };
 }
-const back = n => { const d = new Date(); d.setDate(d.getDate() - n); return keyOf(d); };
-export const today = () => keyOf(new Date());
+const back = n => { const d = appNow(); d.setDate(d.getDate() - n); return keyOf(d); };
+export const today = () => keyOf(appNow());
 export const allTime = () => sumRange('0000-00-00', '9999-99-99');
 export const week = () => sumRange(back(6), today());
 export const prevWeek = () => sumRange(back(13), back(7));

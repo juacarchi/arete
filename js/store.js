@@ -106,7 +106,11 @@ export function forgetNote(n) { state.deletedNotes = state.deletedNotes || {}; s
 const pad = n => String(n).padStart(2, '0');
 export const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const fromKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-export const todayKey = () => keyOf(new Date());
+// El día de la app empieza a las 4:00: si te acuestas tarde, lo que hagas de madrugada cuenta para el día anterior
+export const DAY_START = 4;
+export const appNow = () => new Date(Date.now() - DAY_START * 36e5);
+export const dayKeyOf = ts => keyOf(new Date(ts - DAY_START * 36e5));
+export const todayKey = () => keyOf(appNow());
 export const filled = s => !!(s && String(s).trim());
 export const byId = (list, id) => list.find(x => x.id === id);
 
@@ -114,7 +118,7 @@ function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0)
 function rng(seed) { let a = seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let x = Math.imul(a ^ a >>> 15, 1 | a); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; }; }
 
 function recentIds(field, days) {
-  const set = new Set(); const base = new Date();
+  const set = new Set(); const base = appNow();
   for (let i = 1; i <= days; i++) {
     const d = new Date(base); d.setDate(base.getDate() - i);
     const r = state.days[keyOf(d)]; if (!r) continue;
@@ -209,7 +213,7 @@ function chooseFocus(k, rand) {
 export function whyFocus(area) {
   const A = AREAS[area];
   if (!state.profile.assessed) return 'Todavía te estamos conociendo. Hoy empezamos por aquí.';
-  const base = new Date();
+  const base = appNow();
   for (let i = 1; i <= 7; i++) {
     const d = new Date(base); d.setDate(base.getDate() - i);
     const r = state.days[keyOf(d)];
@@ -333,10 +337,9 @@ export function pickIndex(d) {
 }
 export const challengeDone = d => (d.challenges || []).some(c => c.done);
 export function missions(d) {
-  const i = pickIndex(d); const ch = byId(CHALLENGES, d.challenges?.[i]?.id);
+  // El reto ya no es un paso del camino: se acepta por la mañana y se repasa en el examen de la noche
   return [
     { id: 'morning', kind: 'morning', title: 'Ritual de mañana', done: !!d.morningDone, xp: XP.morning },
-    ...(ch ? [{ id: `ch${i}`, kind: 'challenge', index: i, cat: ch.cat, title: ch.title, done: challengeDone(d), xp: XP.challenge }] : []),
     { id: 'evening', kind: 'evening', title: 'Examen de la noche', done: !!d.eveningDone, xp: XP.evening },
   ];
 }
@@ -382,7 +385,7 @@ export function levelInfo(xp = totalXP()) {
 /* ── Rachas: un día cuenta si completas al menos una misión ── */
 export function streaks() {
   const ok = k => state.days[k] && isActive(state.days[k]);
-  let cur = 0; const d = new Date();
+  let cur = 0; const d = appNow();
   const todayOk = ok(keyOf(d));
   if (!todayOk) d.setDate(d.getDate() - 1);
   while (ok(keyOf(d))) { cur++; d.setDate(d.getDate() - 1); }
