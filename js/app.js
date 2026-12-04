@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -50,7 +50,7 @@ function go(t) {
   $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
   render(); window.scrollTo({ top: 0 });
 }
-function render() { renderHud(); views[tab](); }
+function render() { renderHud(); views[tab](); refreshDayMap(); }
 
 function renderHud() {
   const st = S.streaks();
@@ -77,7 +77,8 @@ function renderHoy() {
   // Qué toca ahora: la tarjeta protagonista cambia con el momento del día
   const phase = d.eveningDone ? 'done' : (h >= 19 || h < 4) && (d.morningDone || h >= 21 || h < 4) ? 'night' : d.morningDone ? 'day' : 'morning';
   const step = (on, ic, label) => `<span class="hs-step ${on ? 'on' : ''}">${icon(on ? 'check' : ic)}<small>${label}</small></span>`;
-  const stepper = `<div class="hero-steps" aria-hidden="true">${step(d.morningDone, 'sun', 'Ritual')}<i></i>${step(acc.length && retosDone === acc.length, 'target', acc.length ? `Retos ${retosDone}/${acc.length}` : 'Retos')}<i></i>${step(d.eveningDone, 'moon', 'Examen')}<span class="hs-open">Ver mi día ${icon('chev')}</span></div>`;
+  const its = dayItems(d);
+  const stepper = `<div class="hero-open"><span class="ho-dots" aria-hidden="true">${its.map(it => `<i class="${it.done ? 'on' : ''}"></i>`).join('')}</span><span class="ho-btn">${icon('map')} Ver el mapa de mi día ${icon('chev')}</span></div>`;
   const hero = {
     morning: `
       <div class="hero-day t-morning" data-action="day-path" role="button" tabindex="0" aria-label="Ver tu día">
@@ -174,40 +175,131 @@ function renderHoy() {
 }
 const MOMENT_ORDER = { morning: 0, day: 1, night: 2 };
 
-// Tu día como una agenda: Mañana · Durante el día · Noche
-function dayPathHTML() {
-  const d = day(); const k = todayKey();
-  const routines = S.routinesFor(k); const acc = S.acceptedIdx(d); const perfect = S.isPerfect(d);
-  const item = ({ done, color, ic, title, sub, dot, body, big = false }) => `
-    <div class="tl-item c-${color} ${done ? 'done' : ''} ${big ? 'big' : ''}">
-      <button class="tl-dot" ${dot} aria-label="${esc(title)}">${icon(done ? 'check' : ic)}</button>
-      <button class="tl-card" ${body}><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>
-    </div>`;
-  const rItems = m => routines.filter(r => (r.moment || 'morning') === m).map(r => item({ done: !!d.routinesDone?.[r.id], color: 'teal', ic: 'refresh', title: r.name, sub: `Rutina · +${XP.routine} XP`, dot: `data-action="routine-toggle" data-id="${r.id}"`, body: `data-action="routine-edit" data-id="${r.id}"` })).join('');
-  const go = id => `data-action="path-go" data-id="${id}"`;
-  return `
-    <div class="daypath">
-      <h2>Tu día</h2>
-      <p class="muted">${fmtLong(k)}</p>
-      <div class="timeline">
-        <div class="tl-sec">${icon('sun')} Mañana</div>
-        ${item({ done: d.morningDone, color: 'orange', ic: 'sun', title: 'Ritual de mañana', sub: `Pensamiento, enfoque y tu reto · +${XP.morning} XP`, dot: go('morning'), body: go('morning'), big: true })}
-        ${rItems('morning')}
-        <div class="tl-sec">${icon('target')} Durante el día</div>
-        ${acc.map(i => { const c = d.challenges[i]; const ch = byId(CHALLENGES, c.id); if (!ch) return ''; const g = guideOf(c.id);
-          return item({ done: c.done, color: NODE_COLOR[ch.cat], ic: CAT_ICON[ch.cat], title: ch.title, sub: c.done ? 'Reto cumplido' : `Reto · ${g.when || TYPES[g.type].hint}`, dot: `data-action="reto-info" data-i="${i}"`, body: `data-action="reto-info" data-i="${i}"`, big: true }); }).join('')}
-        ${!d.morningDone ? item({ done: false, color: 'locked', ic: 'lock', title: 'Tu reto de hoy', sub: 'Se desvela en el ritual de mañana', dot: go('morning'), body: go('morning') }) : ''}
-        ${rItems('day')}
-        ${d.morningDone && !d.eveningDone ? `<button class="tl-add" data-action="reto-more">${icon('plus')} Aceptar otro reto</button>` : ''}
-        <div class="tl-sec">${icon('moon')} Noche</div>
-        ${rItems('night')}
-        ${item({ done: d.eveningDone, color: 'indigo', ic: 'moon', title: 'Examen de la noche', sub: `Repasa tu día y tus retos · +${XP.evening} XP`, dot: go('evening'), body: go('evening'), big: true })}
-        <div class="tl-end ${perfect ? 'on' : ''}"><span class="tl-dot">${icon('trophy')}</span><span><b>${perfect ? '¡Día perfecto!' : 'Día perfecto'}</b><small>Ritual, al menos un reto y examen · +${XP.perfect} XP</small></span></div>
-      </div>
-      <button class="tl-add" data-action="routine-new">${icon('plus')} Añadir una rutina</button>
-    </div>`;
+// Los pasos del día en orden: ritual, rutinas, retos y examen (las rutinas, en el orden que elijas)
+function dayItems(d) {
+  const rs = S.routinesFor(todayKey()); const acc = S.acceptedIdx(d);
+  const byM = m => rs.filter(r => (r.moment || 'morning') === m).map(r => ({ kind: 'routine', id: r.id, title: r.name, sub: `Rutina · ${S.MOMENTS[r.moment || 'morning'].toLowerCase()}`, ic: 'refresh', color: 'teal', done: !!d.routinesDone?.[r.id], xp: XP.routine }));
+  const retos = acc.map(i => { const c = d.challenges[i]; const ch = byId(CHALLENGES, c.id); if (!ch) return null; const g = guideOf(c.id);
+    return { kind: 'reto', i, title: ch.title, sub: `Reto · ${TYPES[g.type].label.toLowerCase()}`, ic: CAT_ICON[ch.cat], color: NODE_COLOR[ch.cat], done: c.done, xp: XP.challenge }; }).filter(Boolean);
+  if (!d.morningDone) retos.push({ kind: 'locked', title: 'Tu reto de hoy', sub: 'Se desvela en el ritual', ic: 'lock', color: 'locked', done: false });
+  return [
+    { kind: 'morning', title: 'Ritual de mañana', sub: 'Pensamiento y enfoque', ic: 'sun', color: 'orange', done: !!d.morningDone, xp: XP.morning },
+    ...byM('morning'), ...retos, ...byM('day'), ...byM('night'),
+    { kind: 'evening', title: 'Examen de la noche', sub: 'Repasa tu día', ic: 'moon', color: 'indigo', done: !!d.eveningDone, xp: XP.evening },
+  ];
 }
-function openDayPath() { openModal(dayPathHTML()); }
+
+/* ── Mapa del día: niveles del amanecer a la cima ── */
+const MAP_W = 390, MAP_GAP = 140, MAP_TOP = 320, MAP_BOT = 150;
+function dayMapHTML() {
+  const d = day(); const items = dayItems(d); const n = items.length; const perfect = S.isPerfect(d);
+  const H = MAP_TOP + (n - 1) * MAP_GAP + MAP_BOT;
+  const pos = items.map((_, i) => ({ x: Math.round(MAP_W / 2 + (i % 2 ? 1 : -1) * (70 + (i % 3) * 12)), y: H - MAP_BOT - i * MAP_GAP }));
+  const peak = { x: MAP_W / 2, y: 112 };
+  const pts = [...pos, peak];
+  const next = items.findIndex(it => !it.done && it.kind !== 'locked');
+  const doneCount = items.filter(it => it.done).length;
+  const seg = (p, q) => `M${p.x} ${p.y} C${p.x} ${p.y - MAP_GAP * .55} ${q.x} ${q.y + MAP_GAP * .55} ${q.x} ${q.y}`;
+  const roads = pts.slice(1).map((q, i) => { const lit = items[i].done && (i + 1 < n ? items[i + 1].done : perfect);
+    return `<path d="${seg(pts[i], q)}" class="road"/><path d="${seg(pts[i], q)}" class="road-line ${lit ? 'lit' : ''}"/>`; }).join('');
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const stars = Array.from({ length: 26 }, () => `<circle cx="${Math.round(rnd() * MAP_W)}" cy="${Math.round(rnd() * Math.min(H * .35, 520))}" r="${(rnd() * 1.6 + .6).toFixed(1)}" class="star"/>`).join('');
+  const clouds = [0.45, 0.62, 0.78].map((f, i) => { const cx = i % 2 ? 300 : 80, cy = Math.round(H * f); return `<g class="cloud" transform="translate(${cx} ${cy})"><ellipse rx="44" ry="15"/><ellipse cx="-22" cy="-8" rx="22" ry="15"/><ellipse cx="16" cy="-12" rx="26" ry="18"/></g>`; }).join('');
+  const label = (it, p, i) => `
+    <button class="map-node c-${it.color} ${it.done ? 'done' : ''} ${i === next ? 'next' : ''} ${it.kind === 'locked' ? 'locked' : ''}" style="left:${(p.x / MAP_W * 100).toFixed(2)}%;top:${(p.y / H * 100).toFixed(2)}%" data-action="map-node" data-n="${i}" ${it.kind === 'routine' ? `data-lp="${it.id}"` : ''} aria-label="${esc(it.title)}">
+      ${i === next ? '<span class="mn-flag">Ahora</span>' : ''}
+      <span class="mn-ic">${icon(it.done ? 'check' : it.ic)}</span>
+      <span class="mn-num">${i + 1}</span>
+    </button>
+    <span class="map-label ${it.done ? 'done' : ''} ${p.x < MAP_W / 2 ? 'r' : 'l'}" style="${p.x < MAP_W / 2 ? `left:calc(${(p.x / MAP_W * 100).toFixed(2)}% + 50px)` : `right:calc(${(100 - p.x / MAP_W * 100).toFixed(2)}% + 50px)`};top:${(p.y / H * 100).toFixed(2)}%"><b>${esc(it.title)}</b><small>${it.done ? '¡Hecho!' : `${esc(it.sub)} · +${it.xp}`}</small></span>`;
+  return `
+    <header class="dm-head">
+      <button class="icon-btn" data-action="map-close" aria-label="Cerrar">${icon('close')}</button>
+      <div><b>Tu día</b><small>${fmtLong(todayKey())}</small></div>
+      <span class="dm-count">${doneCount}/${n}</span>
+    </header>
+    <div class="dm-map" style="aspect-ratio:${MAP_W}/${H}">
+      <svg viewBox="0 0 ${MAP_W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="sky" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="#ffe2b8"/><stop offset=".3" stop-color="#cfe9ff"/><stop offset=".65" stop-color="#a9b8f5"/><stop offset="1" stop-color="#2d2a6e"/>
+        </linearGradient></defs>
+        <rect width="${MAP_W}" height="${H}" fill="url(#sky)"/>
+        ${stars}
+        <circle cx="318" cy="70" r="20" class="moon"/><circle cx="328" cy="62" r="17" fill="#3a3680"/>
+        <circle cx="64" cy="${H - 70}" r="34" class="sun"/>
+        ${clouds}
+        <path d="M0 ${H - 60} Q 90 ${H - 120} 190 ${H - 70} T 390 ${H - 90} V ${H} H 0 Z" class="hill1"/>
+        <path d="M0 ${H - 25} Q 120 ${H - 70} 240 ${H - 30} T 390 ${H - 40} V ${H} H 0 Z" class="hill2"/>
+        ${roads}
+        <g class="temple ${perfect ? 'lit' : ''}" transform="translate(${peak.x} ${peak.y})">
+          <path d="M-58 -26 L0 -58 L58 -26 Z"/><rect x="-60" y="-26" width="120" height="8"/>
+          ${[-44, -22, 0, 22, 44].map(x => `<rect x="${x - 5}" y="-16" width="10" height="38"/>`).join('')}
+          <rect x="-66" y="22" width="132" height="8"/><rect x="-74" y="30" width="148" height="8"/>
+        </g>
+      </svg>
+      ${items.map((it, i) => label(it, pos[i], i)).join('')}
+      <button class="map-peak ${perfect ? 'on' : ''}" style="left:50%;top:${((peak.y + 62) / H * 100).toFixed(2)}%" data-action="map-node" data-n="peak"><b>${perfect ? '¡Día perfecto!' : 'La cima: día perfecto'}</b><small>+${XP.perfect} XP</small></button>
+      <span class="map-start" style="top:${((H - 40) / H * 100).toFixed(2)}%">Amanecer</span>
+    </div>
+    <footer class="dm-foot">
+      <button class="btn" data-action="routine-new">${icon('plus')} Rutina</button>
+      ${d.morningDone && !d.eveningDone ? `<button class="btn" data-action="reto-more">${icon('plus')} Otro reto</button>` : ''}
+    </footer>`;
+}
+function openDayMap() {
+  let el = $('#daymap');
+  if (!el) { el = document.createElement('div'); el.id = 'daymap'; el.className = 'daymap'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.appendChild(el); }
+  el.innerHTML = dayMapHTML(); document.body.classList.add('noscroll');
+  const nx = el.querySelector('.map-node.next') || el.querySelector('.map-node');
+  requestAnimationFrame(() => { if (nx) el.scrollTop = nx.offsetTop + el.querySelector('.dm-map').offsetTop - el.clientHeight * .55; });
+}
+function refreshDayMap() { const el = $('#daymap'); if (!el) return; const y = el.scrollTop; el.innerHTML = dayMapHTML(); el.scrollTop = y; }
+function closeDayMap() { $('#daymap')?.remove(); if ($('#flow').hidden) document.body.classList.remove('noscroll'); }
+// Ficha de un nivel: qué es y cómo empezarlo
+function openMapNode(n) {
+  const d = day();
+  if (n === 'peak') return openModal(`<div class="lvl-sheet c-gold"><span class="ls-ic">${icon('trophy')}</span><h2>Día perfecto</h2><p class="muted">Haz tu ritual de mañana, cumple al menos un reto y cierra con el examen de la noche. Premio: +${XP.perfect} XP.</p><div class="sheet-actions"><button class="btn3d" data-action="close-modal">Entendido</button></div></div>`);
+  const it = dayItems(d)[+n]; if (!it) return;
+  if (it.kind === 'reto') return openReto(it.i);
+  const head = `<span class="ls-ic">${icon(it.done ? 'check' : it.ic)}</span><small class="ls-num">Nivel ${+n + 1}</small><h2>${esc(it.title)}</h2>`;
+  if (it.kind === 'routine') { const r = (state.routines || []).find(x => x.id === it.id);
+    return openModal(`<div class="lvl-sheet c-teal">${head}<p class="muted">Rutina · ${S.MOMENTS[r?.moment || 'morning']} · ${daysLabel(r?.days)} · +${XP.routine} XP</p>
+      <div class="sheet-actions"><button class="btn3d" data-action="routine-toggle" data-id="${it.id}" data-close="1">${it.done ? 'Desmarcar' : `${icon('check')} Marcar como hecha`}</button><button class="btn" data-action="routine-edit" data-id="${it.id}">Editar rutina</button></div>
+      <p class="muted small center" style="margin-top:10px">Mantén pulsada una rutina en el mapa para cambiar su orden.</p></div>`); }
+  if (it.kind === 'locked') return openModal(`<div class="lvl-sheet c-locked">${head}<p class="muted">Tu reto se desvela al terminar el ritual de mañana. Allí lo eliges y lo aceptas.</p><div class="sheet-actions"><button class="btn3d" data-action="path-go" data-id="morning">Empezar mi ritual</button></div></div>`);
+  const desc = it.kind === 'morning' ? 'Un pensamiento para reflexionar, tu enfoque de hoy y el reto que vivirás. Unos 3 minutos.' : 'Repasa cómo te han ido tus retos, lo que hiciste bien, lo que mejorarías y por qué das gracias. Unos 3 minutos.';
+  openModal(`<div class="lvl-sheet c-${it.color}">${head}<p class="muted">${desc}</p><div class="sheet-actions"><button class="btn3d" data-action="path-go" data-id="${it.kind}">${it.done ? 'Repasar' : `Empezar · +${it.xp} XP`}</button></div></div>`);
+}
+/* ── Ordenar rutinas arrastrando ── */
+function openReorder() {
+  const rs = state.routines || []; if (rs.length < 2) { toast('Añade al menos dos rutinas para ordenarlas'); return; }
+  openModal(`<h2>Ordena tus rutinas</h2><p class="muted">Arrastra para cambiar el orden en que aparecen en tu día.</p>
+    <div class="reorder" id="reorder">${rs.map(r => `<div class="ro-item" data-id="${r.id}"><span class="ro-handle">${icon('menu')}</span><span><b>${esc(r.name)}</b><small>${S.MOMENTS[r.moment || 'morning']}</small></span></div>`).join('')}</div>
+    <div class="sheet-actions"><button class="btn3d" data-action="ro-save">${icon('check')} Guardar orden</button></div>`);
+  const list = $('#reorder');
+  list.addEventListener('pointerdown', e => {
+    const item = e.target.closest('.ro-item'); if (!item) return;
+    e.preventDefault(); item.classList.add('dragging'); try { item.setPointerCapture(e.pointerId); } catch (_) {} haptic(10);
+    const move = ev => {
+      for (const sib of [...list.children]) {
+        if (sib === item) continue; const r = sib.getBoundingClientRect(), ir = item.getBoundingClientRect(); const mid = r.top + r.height / 2;
+        if (ev.clientY < mid && ir.top > r.top) { list.insertBefore(item, sib); break; }
+        if (ev.clientY > mid && ir.top < r.top) { list.insertBefore(item, sib.nextSibling); break; }
+      }
+    };
+    const up = () => { item.classList.remove('dragging'); item.removeEventListener('pointermove', move); item.removeEventListener('pointerup', up); item.removeEventListener('pointercancel', up); };
+    item.addEventListener('pointermove', move); item.addEventListener('pointerup', up); item.addEventListener('pointercancel', up);
+  });
+}
+// Mantener pulsado (medio segundo) una rutina del mapa abre la ordenación
+let lpTimer = null, lpFired = false, lpStart = null;
+document.addEventListener('pointerdown', e => {
+  const t = e.target.closest('[data-lp]'); if (!t) return;
+  lpStart = [e.clientX, e.clientY]; clearTimeout(lpTimer);
+  lpTimer = setTimeout(() => { lpFired = true; haptic([20, 40, 20]); openReorder(); }, 500);
+});
+document.addEventListener('pointermove', e => { if (lpStart && Math.hypot(e.clientX - lpStart[0], e.clientY - lpStart[1]) > 10) { clearTimeout(lpTimer); lpStart = null; } });
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { clearTimeout(lpTimer); lpStart = null; }));
 
 // Una fila del día: el círculo marca o abre, el texto abre
 function taskHTML({ done, ic, color, title, sub, xp, check, open, next = false, label = title }) {
@@ -2038,6 +2130,7 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('click', e => {
+  if (lpFired) { lpFired = false; e.preventDefault(); return; }
   const tb = e.target.closest('.tabs button[data-tab]');
   if (tb) { sfx.tap(); go(tb.dataset.tab); return; }
   const g = e.target.closest('[data-go]');
@@ -2113,11 +2206,14 @@ document.addEventListener('click', e => {
     case 'reto-accept': { const d = day(); S.acceptChallenge(d, d.challenges[+a.dataset.i].id); $('#modal').hidden = true; sfx.success(); haptic(15); render(); toast('Reto aceptado. Lo repasas esta noche'); break; }
     case 'reto-another': { const d = day(); const ch = S.anotherChallenge(d); if (!ch) { toast('Ya no quedan retos nuevos hoy'); break; } d.challenges.push({ id: ch.id, done: false, feel: '' }); save(true); sfx.tap(); openReto(d.challenges.length - 1); break; }
     case 'mentor-open': sfx.tap(); openMentor(); break;
-    case 'day-path': sfx.tap(); openDayPath(); break;
-    case 'path-go': $('#modal').hidden = true; openMission(a.dataset.id); break;
+    case 'day-path': sfx.tap(); openDayMap(); break;
+    case 'map-close': sfx.tap(); closeDayMap(); break;
+    case 'map-node': sfx.tap(); openMapNode(a.dataset.n); break;
+    case 'path-go': $('#modal').hidden = true; closeDayMap(); openMission(a.dataset.id); break;
+    case 'ro-save': { const ids = $$('#reorder .ro-item').map(x => x.dataset.id); state.routines.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id)); save(true); $('#modal').hidden = true; sfx.success(); render(); toast('Orden guardado'); break; }
     case 'routine-new': sfx.tap(); openRoutine(); break;
     case 'routine-edit': sfx.tap(); openRoutine(a.dataset.id); break;
-    case 'routine-toggle': { const on = S.toggleRoutine(day(), a.dataset.id); if (on) { sfx.success(); haptic(15); toast(`+${XP.routine} XP`); } else sfx.tap(); render(); if (!$('#modal').hidden && $('#modal-body .daypath')) $('#modal-body').innerHTML = dayPathHTML(); break; }
+    case 'routine-toggle': { const on = S.toggleRoutine(day(), a.dataset.id); if (on) { sfx.success(); haptic(15); toast(`+${XP.routine} XP`); } else sfx.tap(); if (a.dataset.close) $('#modal').hidden = true; render(); break; }
     case 'rt-moment': routineDraft.name = $('#rt-name').value; routineDraft.moment = a.dataset.v; $('#modal-body').innerHTML = routineHTML(); break;
     case 'rt-day': { routineDraft.name = $('#rt-name').value; const w = +a.dataset.v; const ds = routineDraft.days; routineDraft.days = ds.includes(w) ? ds.filter(x => x !== w) : [...ds, w]; $('#modal-body').innerHTML = routineHTML(); break; }
     case 'rt-save': {

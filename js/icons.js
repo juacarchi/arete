@@ -34,6 +34,7 @@ const P = {
   compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   share:  '<path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/>',
   map:    '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>',
+  menu:   '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };
 
 export function icon(name, cls = '') {
