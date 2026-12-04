@@ -14,7 +14,7 @@ import * as S from './store.js';
 import { sfx, haptic, toast, confetti } from './fx.js';
 
 const { state, save, day, todayKey, byId, filled, fromKey, keyOf } = S;
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 
 /* ───────────── Utilidades ───────────── */
 const $ = (s, el = document) => el.querySelector(s);
@@ -77,10 +77,10 @@ function renderHoy() {
   // Qué toca ahora: la tarjeta protagonista cambia con el momento del día
   const phase = d.eveningDone ? 'done' : (h >= 19 || h < 4) && (d.morningDone || h >= 21 || h < 4) ? 'night' : d.morningDone ? 'day' : 'morning';
   const step = (on, ic, label) => `<span class="hs-step ${on ? 'on' : ''}">${icon(on ? 'check' : ic)}<small>${label}</small></span>`;
-  const stepper = `<div class="hero-steps">${step(d.morningDone, 'sun', 'Ritual')}<i></i>${step(acc.length && retosDone === acc.length, 'target', acc.length ? `Retos ${retosDone}/${acc.length}` : 'Retos')}<i></i>${step(d.eveningDone, 'moon', 'Examen')}</div>`;
+  const stepper = `<div class="hero-steps" aria-hidden="true">${step(d.morningDone, 'sun', 'Ritual')}<i></i>${step(acc.length && retosDone === acc.length, 'target', acc.length ? `Retos ${retosDone}/${acc.length}` : 'Retos')}<i></i>${step(d.eveningDone, 'moon', 'Examen')}<span class="hs-open">Ver mi día ${icon('chev')}</span></div>`;
   const hero = {
     morning: `
-      <div class="hero-day t-morning">
+      <div class="hero-day t-morning" data-action="day-path" role="button" tabindex="0" aria-label="Ver tu día">
         <div class="hd-top"><small>Día ${dayNum} · Hoy entrenas ${A.name.toLowerCase()}</small><span class="hd-ic">${icon('sun')}</span></div>
         <h2>Empieza tu día con calma</h2>
         <p>Un pensamiento para reflexionar, tu enfoque y el reto que vivirás hoy.</p>
@@ -88,7 +88,7 @@ function renderHoy() {
         ${stepper}
       </div>`,
     day: `
-      <div class="hero-day t-day c-${A.color}">
+      <div class="hero-day t-day c-${A.color}" data-action="day-path" role="button" tabindex="0" aria-label="Ver tu día">
         <div class="hd-top"><small>Día ${dayNum} · ${A.name}</small><span class="hd-ic">${icon(A.icon)}</span></div>
         <h2>${filled(d.intention) ? `«${esc(d.intention)}»` : 'Vive tu día con intención'}</h2>
         <p>${acc.length > retosDone ? `Tienes ${acc.length - retosDone === 1 ? 'un reto' : `${acc.length - retosDone} retos`} por vivir. Esta noche los repasarás en tu examen.` : 'Retos al día. Esta noche, tu examen.'}</p>
@@ -96,7 +96,7 @@ function renderHoy() {
         <button class="hd-link" data-action="mission" data-id="evening">¿Ya acabas el día? Haz ahora tu examen</button>
       </div>`,
     night: `
-      <div class="hero-day t-night">
+      <div class="hero-day t-night" data-action="day-path" role="button" tabindex="0" aria-label="Ver tu día">
         <div class="hd-top"><small>Día ${dayNum} · Antes de dormir</small><span class="hd-ic">${icon('moon')}</span></div>
         <h2>Examen de la noche</h2>
         <p>${acc.some(i => !d.challenges[i].done) ? 'Repasa tu día y cuéntame cómo te han ido tus retos.' : 'Repasa tu día como haría Séneca: con honestidad y sin castigarte.'}</p>
@@ -105,7 +105,7 @@ function renderHoy() {
         ${stepper}
       </div>`,
     done: `
-      <div class="hero-day t-done ${perfect ? 'perfect' : ''}">
+      <div class="hero-day t-done ${perfect ? 'perfect' : ''}" data-action="day-path" role="button" tabindex="0" aria-label="Ver tu día">
         <div class="hd-top"><small>Día ${dayNum} · Cerrado</small><span class="hd-ic">${icon('trophy')}</span></div>
         <h2>${perfect ? '¡Día perfecto!' : 'Día cerrado'}</h2>
         <p>${perfect ? `Ritual, reto y examen. +${XP.perfect} XP de premio. Descansa con la conciencia tranquila.` : 'Has cerrado el día. Mañana, un paso más.'}</p>
@@ -115,10 +115,13 @@ function renderHoy() {
 
   view.innerHTML = `
     <section class="hoy-head">
-      <div><h1>${greeting()}</h1></div>
-      <button class="lvl-chip" data-go="perfil" aria-label="Nivel ${lv.lvl}, ${esc(lv.title)}">
-        <span class="lc-n">${lv.lvl}</span>
-        <span class="lc-txt"><b>${esc(lv.title)}</b><small>${lv.need - lv.into} XP para ${lv.lvl < LEVELS.length ? esc(LEVELS[lv.lvl]) : `el nivel ${lv.lvl + 1}`}</small><i class="lc-bar"><i style="width:${Math.round(lv.pct * 100)}%"></i></i></span>
+      <h1>${greeting()}</h1>
+      <button class="lvl-wide" data-go="perfil" aria-label="Nivel ${lv.lvl}, ${esc(lv.title)}">
+        <span class="lw-n">${lv.lvl}</span>
+        <span class="lw-main">
+          <span class="lw-row"><b>${esc(lv.title)}</b><small>Faltan ${lv.need - lv.into} XP para ${lv.lvl < LEVELS.length ? esc(LEVELS[lv.lvl]) : `el nivel ${lv.lvl + 1}`}</small></span>
+          <i class="lw-bar"><i style="width:${Math.round(lv.pct * 100)}%"></i></i>
+        </span>
       </button>
     </section>
 
@@ -170,6 +173,41 @@ function renderHoy() {
     <button class="sos-link" data-go="herramientas">${icon('heart')}<span>¿Un momento difícil? <b>Abre tus herramientas</b></span>${icon('chev', 'chev')}</button>`;
 }
 const MOMENT_ORDER = { morning: 0, day: 1, night: 2 };
+
+// Tu día como una agenda: Mañana · Durante el día · Noche
+function dayPathHTML() {
+  const d = day(); const k = todayKey();
+  const routines = S.routinesFor(k); const acc = S.acceptedIdx(d); const perfect = S.isPerfect(d);
+  const item = ({ done, color, ic, title, sub, dot, body, big = false }) => `
+    <div class="tl-item c-${color} ${done ? 'done' : ''} ${big ? 'big' : ''}">
+      <button class="tl-dot" ${dot} aria-label="${esc(title)}">${icon(done ? 'check' : ic)}</button>
+      <button class="tl-card" ${body}><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>
+    </div>`;
+  const rItems = m => routines.filter(r => (r.moment || 'morning') === m).map(r => item({ done: !!d.routinesDone?.[r.id], color: 'teal', ic: 'refresh', title: r.name, sub: `Rutina · +${XP.routine} XP`, dot: `data-action="routine-toggle" data-id="${r.id}"`, body: `data-action="routine-edit" data-id="${r.id}"` })).join('');
+  const go = id => `data-action="path-go" data-id="${id}"`;
+  return `
+    <div class="daypath">
+      <h2>Tu día</h2>
+      <p class="muted">${fmtLong(k)}</p>
+      <div class="timeline">
+        <div class="tl-sec">${icon('sun')} Mañana</div>
+        ${item({ done: d.morningDone, color: 'orange', ic: 'sun', title: 'Ritual de mañana', sub: `Pensamiento, enfoque y tu reto · +${XP.morning} XP`, dot: go('morning'), body: go('morning'), big: true })}
+        ${rItems('morning')}
+        <div class="tl-sec">${icon('target')} Durante el día</div>
+        ${acc.map(i => { const c = d.challenges[i]; const ch = byId(CHALLENGES, c.id); if (!ch) return ''; const g = guideOf(c.id);
+          return item({ done: c.done, color: NODE_COLOR[ch.cat], ic: CAT_ICON[ch.cat], title: ch.title, sub: c.done ? 'Reto cumplido' : `Reto · ${g.when || TYPES[g.type].hint}`, dot: `data-action="reto-info" data-i="${i}"`, body: `data-action="reto-info" data-i="${i}"`, big: true }); }).join('')}
+        ${!d.morningDone ? item({ done: false, color: 'locked', ic: 'lock', title: 'Tu reto de hoy', sub: 'Se desvela en el ritual de mañana', dot: go('morning'), body: go('morning') }) : ''}
+        ${rItems('day')}
+        ${d.morningDone && !d.eveningDone ? `<button class="tl-add" data-action="reto-more">${icon('plus')} Aceptar otro reto</button>` : ''}
+        <div class="tl-sec">${icon('moon')} Noche</div>
+        ${rItems('night')}
+        ${item({ done: d.eveningDone, color: 'indigo', ic: 'moon', title: 'Examen de la noche', sub: `Repasa tu día y tus retos · +${XP.evening} XP`, dot: go('evening'), body: go('evening'), big: true })}
+        <div class="tl-end ${perfect ? 'on' : ''}"><span class="tl-dot">${icon('trophy')}</span><span><b>${perfect ? '¡Día perfecto!' : 'Día perfecto'}</b><small>Ritual, al menos un reto y examen · +${XP.perfect} XP</small></span></div>
+      </div>
+      <button class="tl-add" data-action="routine-new">${icon('plus')} Añadir una rutina</button>
+    </div>`;
+}
+function openDayPath() { openModal(dayPathHTML()); }
 
 // Una fila del día: el círculo marca o abre, el texto abre
 function taskHTML({ done, ic, color, title, sub, xp, check, open, next = false, label = title }) {
@@ -2075,9 +2113,11 @@ document.addEventListener('click', e => {
     case 'reto-accept': { const d = day(); S.acceptChallenge(d, d.challenges[+a.dataset.i].id); $('#modal').hidden = true; sfx.success(); haptic(15); render(); toast('Reto aceptado. Lo repasas esta noche'); break; }
     case 'reto-another': { const d = day(); const ch = S.anotherChallenge(d); if (!ch) { toast('Ya no quedan retos nuevos hoy'); break; } d.challenges.push({ id: ch.id, done: false, feel: '' }); save(true); sfx.tap(); openReto(d.challenges.length - 1); break; }
     case 'mentor-open': sfx.tap(); openMentor(); break;
+    case 'day-path': sfx.tap(); openDayPath(); break;
+    case 'path-go': $('#modal').hidden = true; openMission(a.dataset.id); break;
     case 'routine-new': sfx.tap(); openRoutine(); break;
     case 'routine-edit': sfx.tap(); openRoutine(a.dataset.id); break;
-    case 'routine-toggle': { const on = S.toggleRoutine(day(), a.dataset.id); if (on) { sfx.success(); haptic(15); toast(`+${XP.routine} XP`); } else sfx.tap(); render(); break; }
+    case 'routine-toggle': { const on = S.toggleRoutine(day(), a.dataset.id); if (on) { sfx.success(); haptic(15); toast(`+${XP.routine} XP`); } else sfx.tap(); render(); if (!$('#modal').hidden && $('#modal-body .daypath')) $('#modal-body').innerHTML = dayPathHTML(); break; }
     case 'rt-moment': routineDraft.name = $('#rt-name').value; routineDraft.moment = a.dataset.v; $('#modal-body').innerHTML = routineHTML(); break;
     case 'rt-day': { routineDraft.name = $('#rt-name').value; const w = +a.dataset.v; const ds = routineDraft.days; routineDraft.days = ds.includes(w) ? ds.filter(x => x !== w) : [...ds, w]; $('#modal-body').innerHTML = routineHTML(); break; }
     case 'rt-save': {
